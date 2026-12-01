@@ -519,7 +519,7 @@ static void check_disk(void) {
     redraw();
     char cmd[200];
     sync();
-    snprintf(cmd, sizeof cmd, "umount /data && e2fsck -fy %s >/tmp/fsck.txt 2>&1; r=$?; mount -t ext4 %s /data; exit $r", dev, dev);
+    snprintf(cmd, sizeof cmd, "umount /data && /sbin/e2fsck -fy %s >/tmp/fsck.txt 2>&1; r=$?; mount -t ext4 %s /data; exit $r", dev, dev);
     int r = system(cmd);
     int code = WIFEXITED(r) ? WEXITSTATUS(r) : 8;
     if (code == 0) out("  no errors found\n");

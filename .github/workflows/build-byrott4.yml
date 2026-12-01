@@ -14,10 +14,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Package cache (the Ubuntu mirror can be slow)
+        uses: actions/cache@v4
+        with:
+          path: ~/apt-cache
+          key: byrott4-apt-v1
+
       - name: Install tools
         run: |
+          mkdir -p ~/apt-cache/partial
           sudo apt-get update
-          sudo apt-get install -y nasm gcc-multilib libssl-dev python3-pil python3-numpy python3-fonttools \
+          sudo apt-get install -y -o dir::cache::archives=$HOME/apt-cache nasm gcc-multilib libssl-dev python3-pil python3-numpy python3-fonttools \
             busybox-static grub-pc-bin grub-efi-amd64-bin grub-common xorriso mtools zstd kmod e2fsprogs cpio \
             ca-certificates qemu-system-x86 dosfstools
           sudo chmod 666 /dev/kvm || true
@@ -28,7 +35,7 @@ jobs:
           make byrott4
 
       - name: Build ByroTT 4.0.iso (Linux + the FlashOS player)
-        run: bash tools/byrott4_iso.sh "ByroTT 4.0.iso"
+        run: APT_CACHE=$HOME/apt-cache bash tools/byrott4_iso.sh "ByroTT 4.0.iso"
 
       - name: Boot tests in QEMU
         run: |
@@ -40,6 +47,10 @@ jobs:
           python3 tools/qemu_test4.py "ByroTT 4.0.iso" screenshots4 audio b4audio.wav || true
           python3 tools/analyse_audio.py b4audio.wav | tee screenshots4/audio-report.txt || true
           ls -l screenshots4
+
+      - name: Keep the cache readable
+        if: always()
+        run: sudo chown -R $USER ~/apt-cache || true
 
       - name: Publish the test build (pre-release byrott4-test)
         env:

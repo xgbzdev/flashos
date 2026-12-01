@@ -433,7 +433,7 @@ const char *byr_install(int i) {
     if (!ok) return "cannot write the drive";
     for (int t = 0; t < 50 && stat(part, &st); t++) plat_sleep(100);
     inst_box("Formatting the drive...", part, 20);
-    snprintf(cmd, sizeof cmd, "mke2fs -q -F -t ext4 -L BYROTT4 %s", part);
+    snprintf(cmd, sizeof cmd, "/sbin/mke2fs -q -F -t ext4 -L BYROTT4 %s", part);
     if (!sh(cmd)) return "formatting failed";
     inst_box("Copying ByroTT...", "", 45);
     mkdir("/mnt", 0755);
@@ -451,7 +451,7 @@ const char *byr_install(int i) {
     if (ok && !installed) sh("cp /tmp/docs/* /mnt/t/docs/ 2>/dev/null; true");
     inst_box("Installing the boot loader (GRUB)...", "", 75);
     if (ok) {
-        snprintf(cmd, sizeof cmd, "grub-install --target=i386-pc --boot-directory=/mnt/t/boot "
+        snprintf(cmd, sizeof cmd, "/usr/sbin/grub-install --target=i386-pc --boot-directory=/mnt/t/boot "
                                   "--modules='part_msdos ext2 all_video gfxterm' %s", dev);
         ok = sh(cmd);
     }

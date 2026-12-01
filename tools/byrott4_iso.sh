@@ -27,8 +27,12 @@ mkdir -p "$ROOT" "$ISO/boot/grub"
 KPKG=$(apt-cache depends linux-image-generic | awk '/Depends: linux-image-[0-9]/{print $2; exit}')
 KVER=${KPKG#linux-image-}
 echo "kernel: $KVER"
-( cd "$W" && apt-get download "linux-image-$KVER" "linux-modules-$KVER" "linux-modules-extra-$KVER" )
-for d in "$W"/*.deb; do dpkg-deb -x "$d" "$W/k"; done
+# the .deb files are kept between builds (APT_CACHE), the mirror can be slow
+KC=${APT_CACHE:-$W/debs}
+mkdir -p "$KC"
+( cd "$KC" && for p in "linux-image-$KVER" "linux-modules-$KVER" "linux-modules-extra-$KVER"; do
+      ls ${p}_*.deb >/dev/null 2>&1 || apt-get download "$p"; done )
+for p in "linux-image-$KVER" "linux-modules-$KVER" "linux-modules-extra-$KVER"; do dpkg-deb -x "$KC"/${p}_*.deb "$W/k"; done
 cp "$W/k/boot/vmlinuz-$KVER" "$ISO/boot/vmlinuz"
 chmod 644 "$ISO/boot/vmlinuz"
 
@@ -43,8 +47,7 @@ for p in drivers/ata drivers/scsi drivers/cdrom drivers/block/virtio_blk.ko.zst 
          drivers/net/ethernet/broadcom/tg3.ko.zst drivers/net/virtio_net.ko.zst drivers/net/net_failover.ko.zst \
          drivers/net/mii.ko.zst drivers/net/phy drivers/ptp drivers/pps drivers/dca \
          drivers/net/ethernet/atheros drivers/net/ethernet/nvidia \
-         sound/core sound/pci/intel8x0.ko.zst sound/pci/ac97 sound/pci/hda sound/hda sound/ac97_bus.ko.zst \
-         sound/soundcore.ko.zst sound/usb \
+         sound/core sound/pci sound/hda sound/ac97_bus.ko.zst sound/soundcore.ko.zst sound/usb sound/x86 \
          drivers/parport drivers/char/lp.ko.zst drivers/usb/class \
          fs/isofs fs/ext4 fs/jbd2 fs/mbcache.ko.zst fs/fat fs/nls lib/crc16.ko.zst lib/libcrc32c.ko.zst \
          crypto drivers/i2c drivers/platform/x86/wmi.ko.zst drivers/acpi drivers/leds drivers/firmware \
@@ -206,18 +209,18 @@ set timeout=2
 set default=0
 menuentry "ByroTT (Normal)" {
     set gfxpayload=1024x768x32,1024x768,keep
-    linux /boot/vmlinuz quiet loglevel=3 console=ttyS0,115200 console=tty0 vt.global_cursor_default=0 byrott.mode=normal
+    linux /boot/vmlinuz quiet loglevel=3 fbcon=nodefer console=ttyS0,115200 console=tty0 vt.global_cursor_default=0 byrott.mode=normal
     initrd /boot/initrd.gz /boot/wall.img
 }
 submenu "ByroTT boot options" --hotkey=f8 {
     menuentry "ByroTT (Normal)" {
         set gfxpayload=1024x768x32,1024x768,keep
-        linux /boot/vmlinuz quiet loglevel=3 console=ttyS0,115200 console=tty0 vt.global_cursor_default=0 byrott.mode=normal
+        linux /boot/vmlinuz quiet loglevel=3 fbcon=nodefer console=ttyS0,115200 console=tty0 vt.global_cursor_default=0 byrott.mode=normal
         initrd /boot/initrd.gz /boot/wall.img
     }
     menuentry "ByroTT (Safe-Mode)" {
         set gfxpayload=800x600x32,800x600,keep
-        linux /boot/vmlinuz quiet loglevel=3 console=ttyS0,115200 console=tty0 vt.global_cursor_default=0 byrott.mode=safe
+        linux /boot/vmlinuz quiet loglevel=3 fbcon=nodefer console=ttyS0,115200 console=tty0 vt.global_cursor_default=0 byrott.mode=safe
         initrd /boot/initrd.gz /boot/wall.img
     }
     menuentry "ByroTT (CLI Mode)" {
