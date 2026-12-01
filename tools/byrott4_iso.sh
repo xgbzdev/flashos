@@ -176,10 +176,13 @@ if [ $SAFE = 0 ]; then
     ) &
 fi
 
-# the player, for ever (it restarts if it stops)
+# the player, for ever (it restarts if it stops); its messages also go to
+# the serial port (for tests) and to /run/byrott/player.log
 cd /tmp
+S=/dev/null; [ -c /dev/ttyS0 ] && S=/dev/ttyS0
+{ echo "--- init: boot.log"; cat /run/byrott/boot.log; ls -l /dev/fb* /dev/input /dev/snd 2>&1; } > $S 2>&1
 while true; do
-    /byrott/byrott
+    /byrott/byrott 2>&1 | tee -a /run/byrott/player.log > $S
     if [ -f /run/byrott/power ]; then
         sync
         grep -q off /run/byrott/power && poweroff -f
@@ -203,23 +206,23 @@ set timeout=2
 set default=0
 menuentry "ByroTT (Normal)" {
     set gfxpayload=1024x768x32,1024x768,keep
-    linux /boot/vmlinuz quiet loglevel=3 vt.global_cursor_default=0 byrott.mode=normal
+    linux /boot/vmlinuz quiet loglevel=3 console=ttyS0,115200 console=tty0 vt.global_cursor_default=0 byrott.mode=normal
     initrd /boot/initrd.gz /boot/wall.img
 }
 submenu "ByroTT boot options" --hotkey=f8 {
     menuentry "ByroTT (Normal)" {
         set gfxpayload=1024x768x32,1024x768,keep
-        linux /boot/vmlinuz quiet loglevel=3 vt.global_cursor_default=0 byrott.mode=normal
+        linux /boot/vmlinuz quiet loglevel=3 console=ttyS0,115200 console=tty0 vt.global_cursor_default=0 byrott.mode=normal
         initrd /boot/initrd.gz /boot/wall.img
     }
     menuentry "ByroTT (Safe-Mode)" {
         set gfxpayload=800x600x32,800x600,keep
-        linux /boot/vmlinuz quiet loglevel=3 vt.global_cursor_default=0 byrott.mode=safe
+        linux /boot/vmlinuz quiet loglevel=3 console=ttyS0,115200 console=tty0 vt.global_cursor_default=0 byrott.mode=safe
         initrd /boot/initrd.gz /boot/wall.img
     }
     menuentry "ByroTT (CLI Mode)" {
         set gfxpayload=1024x768x32,1024x768,keep
-        linux /boot/vmlinuz loglevel=7 byrott.mode=cli
+        linux /boot/vmlinuz loglevel=7 console=ttyS0,115200 console=tty0 byrott.mode=cli
         initrd /boot/initrd.gz /boot/wall.img
     }
 }

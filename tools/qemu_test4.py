@@ -39,7 +39,8 @@ else:
     dev += ["-audiodev", "none,id=snd0", "-device", "AC97,audiodev=snd0"]
 accel = ["-accel", "kvm"] if os.access("/dev/kvm", os.R_OK | os.W_OK) else ["-accel", "tcg"]
 print("accel:", accel[1])
-qemu = subprocess.Popen(["qemu-system-x86_64", "-m", "1024", "-vga", "std", "-display", "none",
+serial = os.path.abspath(os.path.join(outdir, f"serial_{mode}.txt"))
+qemu = subprocess.Popen(["qemu-system-x86_64", "-m", "1024", "-vga", "std", "-display", "none", "-serial", f"file:{serial}",
                          "-monitor", f"unix:{sock_path},server,nowait"] + accel + media + dev)
 for _ in range(100):
     if os.path.exists(sock_path):

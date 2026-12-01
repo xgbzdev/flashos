@@ -41,10 +41,11 @@ jobs:
           python3 tools/analyse_audio.py b4audio.wav | tee screenshots4/audio-report.txt || true
           ls -l screenshots4
 
-      - name: Upload the ISO and the screenshots
-        uses: actions/upload-artifact@v4
-        with:
-          name: byrott4
-          path: |
-            ByroTT 4.0.iso
-            screenshots4
+      - name: Publish the test build (pre-release byrott4-test)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          (cd screenshots4 && zip -q ../screenshots4.zip *)
+          gh release delete byrott4-test --yes --cleanup-tag || true
+          gh release create byrott4-test "ByroTT 4.0.iso" screenshots4.zip --prerelease \
+            --title "ByroTT 4.0 - Mirage (test build ${GITHUB_RUN_NUMBER})" --notes "Test build of ByroTT 4.0: Linux + the FlashOS player."
