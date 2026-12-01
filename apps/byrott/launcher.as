@@ -2032,7 +2032,6 @@ function settingsPage(pg) {
         ["svr", "wall", "Screensaver\n(" + (cfg.saver == "0" ? "Off" : "after " + cfg.saver + " minute" + (cfg.saver == "1" ? "" : "s")) + ")", function () { cfg.saver = nextOf(SAVERS, cfg.saver); saveCfg(); settingsPage(""); }],
         ["dck", "store", "Dock\n(" + dockApps().length + " apps: click to add or remove)", function () { dockEdit(); }],
         ["pw", "admin", "Admin Password\n(" + (cfg.pass == "" ? "Off" : "On") + ")", function () { setPassword(); }],
-        ["del", "delete", "Delete Byrott\n(erases the ByroTT disk)", function () { uninstallNow(); }],
         ["abt", "about", "About " + OSNAME + "\nLinux + the FlashOS player.\n(c) Byrott/FlashOS", null]];
     for (var i = 0; i < rows.length; i++) {
         r = setRow(c, rows[i][0], i + 1, y, rows[i][1], rows[i][2], rows[i][3]);
@@ -2053,22 +2052,6 @@ function setPassword() {
             });
         });
     });
-}
-// the mock-up's uninstall: a question, "Deleting...", then "You Can Reboot"
-function uninstallNow() {
-    ask("Delete Byrott", "Do You Want Uninstall This OS?\nThe ByroTT disk will be erased, with your files.\nDo you want Proceed?",
-        ["Yes", "No"], function (k) {
-            if (k != 0) return;
-            ask("Delete Byrott", "Deleting... PLEASE DO NOT SHUT DOWN!", [], null);
-            setTimeout(function () {
-                var r = FlashOS.uninstall();
-                closeDialog();
-                if (r == "ok") {
-                    ask("Delete Byrott", "You Can Reboot Your PC Safely Now\n\nByroTT was erased from the disk.\nStart from the ByroTT CD to install it again.",
-                        ["Reboot"], function () { FlashOS.restart(); });
-                } else if (r != "cancelled") message("Delete Byrott", "Byrott could not be deleted: " + r + ".");
-            }, 300);
-        });
 }
 
 // ================================================================ INTERNET

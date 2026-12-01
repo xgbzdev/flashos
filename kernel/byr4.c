@@ -469,22 +469,3 @@ const char *byr_install(int i) {
     inst_box("Done.", "", 100);
     return "ok";
 }
-
-/* Delete ByroTT: the disk is wiped (FlashOS is discontinued) */
-const char *byr_uninstall(void) {
-    if (!installed) return "ByroTT is not installed";
-    char dev[64] = "";
-    FILE *f = fopen("/run/byrott/datadev", "r");
-    if (f) { if (!fgets(dev, sizeof dev, f)) dev[0] = 0; fclose(f); }
-    dev[strcspn(dev, "\r\n")] = 0;
-    if (!dev[0]) return "cannot find ByroTT's disk";
-    byr4_unmount_data();
-    int fd = open(dev, O_WRONLY);
-    if (fd < 0) return "cannot open the disk";
-    static u8 z[4 << 20];
-    int ok = pwrite(fd, z, sizeof z, 0) == (ssize_t)sizeof z;
-    fsync(fd);
-    close(fd);
-    installed = 0;
-    return ok ? "ok" : "cannot write the disk";
-}

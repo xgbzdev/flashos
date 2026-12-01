@@ -3186,7 +3186,9 @@ static val nf_bDisks(ctx *c, val th, val *a, int n) {
     }
     return vobj(arr);
 }
+#ifndef LINUXOS
 static val nf_bUninstall(ctx *c, val th, val *a, int n) { (void)c; (void)th; (void)a; (void)n; return vstr(byr_uninstall()); }
+#endif
 static val nf_bInstalled(ctx *c, val th, val *a, int n) { (void)c; (void)th; (void)a; (void)n; return vbool(byr_installed()); }
 static val nf_bRestart(ctx *c, val th, val *a, int n) { (void)c; (void)th; (void)a; (void)n; byr_power(1); return vundef(); }
 static val nf_bShutdown(ctx *c, val th, val *a, int n) { (void)c; (void)th; (void)a; (void)n; byr_power(2); return vundef(); }
@@ -3400,7 +3402,9 @@ static void byrott_api(obj *f) {
     set_hidden(f, "edition", vstr("ByroTT"));
     def_native(f, "install", nf_bInstall);
     def_native(f, "disks", nf_bDisks);
-    def_native(f, "uninstall", nf_bUninstall);
+#ifndef LINUXOS
+    def_native(f, "uninstall", nf_bUninstall);   /* ByroTT 4.0 cannot be uninstalled */
+#endif
     def_native(f, "isInstalled", nf_bInstalled);
     def_native(f, "restart", nf_bRestart);
     def_native(f, "shutdown", nf_bShutdown);
