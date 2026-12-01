@@ -66,6 +66,13 @@ static void screen_open(void) {
     fbfd = open("/dev/fb0", O_RDWR);
     struct fb_var_screeninfo v;
     struct fb_fix_screeninfo f;
+    if (fbfd >= 0 && !ioctl(fbfd, FBIOGET_VSCREENINFO, &v)) {
+        /* make the framebuffer the active screen now (a quiet boot printed
+         * nothing, so the text console may never have set it up) */
+        v.activate = FB_ACTIVATE_NOW | FB_ACTIVATE_FORCE;
+        ioctl(fbfd, FBIOPUT_VSCREENINFO, &v);
+        ioctl(fbfd, FBIOGET_VSCREENINFO, &v);
+    }
     if (fbfd >= 0 && !ioctl(fbfd, FBIOGET_VSCREENINFO, &v) && !ioctl(fbfd, FBIOGET_FSCREENINFO, &f)) {
         bi.w = (u16)v.xres;
         bi.h = (u16)v.yres;
