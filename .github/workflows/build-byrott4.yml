@@ -26,8 +26,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y -o dir::cache::archives=$HOME/apt-cache nasm gcc-multilib libssl-dev python3-pil python3-numpy python3-fonttools \
             busybox-static grub-pc-bin grub-efi-amd64-bin grub-common xorriso mtools zstd kmod e2fsprogs cpio \
-            ca-certificates qemu-system-x86 dosfstools
+            ca-certificates qemu-system-x86 dosfstools ffmpeg
           sudo chmod 666 /dev/kvm || true
+
+      - name: Start-up sound (the classic Ubuntu login sound, ubuntu-sounds)
+        run: bash tools/byrott4_sound.sh
 
       - name: Build the player and its apps
         run: |
@@ -60,7 +63,7 @@ jobs:
           {
             echo "ByroTT 4.0 - Mirage (build ${GITHUB_RUN_NUMBER}, ${GITHUB_SHA::7}): Linux + the FlashOS player."
             echo "Start the computer from the ISO (CD or USB stick, BIOS or UEFI). F8 while it starts: Normal, Safe-Mode, CLI Mode."
-            echo "ByroTT is an experimental OS."
+            echo "Start-up sound: the classic Ubuntu login sound (Canonical Ltd., CC BY-SA 2.0, from the ubuntu-sounds package)."
             echo
             echo "QEMU sound test (start-up sound):"
             echo '```'

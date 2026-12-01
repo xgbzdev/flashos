@@ -66,8 +66,7 @@ function welcome() {
     label(p, "h", 1, PX + 200, PY + 70, PW - 240, 100, "Welcome to\nByroTT 4.0 - Mirage", 32, INK);
     body(p, PY + 210, "This Setup will install ByroTT on your hard disk.\n\n" +
          "ByroTT 4.0 runs on Linux, with the FlashOS player for its Flash apps (.swf and .byr).\n\n" +
-         "Press T to try ByroTT without installing it (your files stay in memory).\n\n" +
-         "ByroTT is an experimental OS.");
+         "Press T to try ByroTT without installing it (your files stay in memory).");
     footR.text = "Press Space to Go Next";
     footL.text = "T = Try ByroTT";
     next = drives;

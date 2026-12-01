@@ -688,7 +688,7 @@ function openBarMenu(m) {
 }
 function winFocusFn(ww) { return function () { focusWin(ww); }; }
 function aboutBox() {
-    message("About " + OSNAME, OSNAME + "\nLinux + the FlashOS player: apps are Flash (.swf and .byr).\nByroTT is an experimental OS.  (c) 2026 Byrott/FlashOS");
+    message("About " + OSNAME, OSNAME + "\nLinux + the FlashOS player: apps are Flash (.swf and .byr).\nStart-up sound: Ubuntu (Canonical Ltd., CC BY-SA)\n(c) Byrott/FlashOS");
 }
 function two(n) { return n < 10 ? "0" + n : "" + n; }
 var DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -1223,7 +1223,7 @@ function termCommand(line) {
     } else if (cmd == "cls" || cmd == "clear") { termLines = []; tprint(""); }
     else if (cmd == "mem") tprint("  " + Math.round(FlashOS.memoryKB() / 1024) + " MB free for apps.");
     else if (cmd == "date" || cmd == "time") { var d = new Date(); tprint("  " + DAYS[d.getDay()] + " " + d.getDate() + " " + MONTHS[d.getMonth()] + " " + d.getFullYear() + "  " + two(d.getHours()) + ":" + two(d.getMinutes()) + ":" + two(d.getSeconds())); }
-    else if (cmd == "about" || cmd == "ver") tprint("  " + OSNAME + " (Linux + the FlashOS player " + FlashOS.version + ").\n  ByroTT is an experimental OS.\n  Files are saved on the " + (FlashOS.storage() == "disk" ? "hard disk." : "memory (not installed)."));
+    else if (cmd == "about" || cmd == "ver") tprint("  " + OSNAME + " (Linux + the FlashOS player " + FlashOS.version + ").\n  Files are saved on the " + (FlashOS.storage() == "disk" ? "hard disk." : "memory (not installed)."));
     else if (cmd == "exit") closeWindow(wins["term"]);
     else if (cmd == "open") { var f = findFile(arg); if (f) openFile(f.name); else tprint("  File not found: " + arg); }
     else if (cmd == "run" || cmd == "play") termRun(arg);
@@ -2033,7 +2033,7 @@ function settingsPage(pg) {
         ["dck", "store", "Dock\n(" + dockApps().length + " apps: click to add or remove)", function () { dockEdit(); }],
         ["pw", "admin", "Admin Password\n(" + (cfg.pass == "" ? "Off" : "On") + ")", function () { setPassword(); }],
         ["del", "delete", "Delete Byrott\n(erases the ByroTT disk)", function () { uninstallNow(); }],
-        ["abt", "about", "About " + OSNAME + "\nByroTT is an experimental OS. Linux + the FlashOS player.\n(c) 2026 Byrott/FlashOS", null]];
+        ["abt", "about", "About " + OSNAME + "\nLinux + the FlashOS player.\n(c) Byrott/FlashOS", null]];
     for (var i = 0; i < rows.length; i++) {
         r = setRow(c, rows[i][0], i + 1, y, rows[i][1], rows[i][2], rows[i][3]);
         y += r.h + 2;

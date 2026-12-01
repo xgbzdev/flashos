@@ -239,11 +239,13 @@ echo "ByroTT 4.0 - Mirage" > "$ISO/boot/byrott4.cd"
 ( cd "$ROOT" && find . | cpio -o -H newc --quiet | gzip -6 ) > "$ISO/boot/initrd.gz"
 python3 tools/byrott4_private.py --empty "$ISO/boot/wall.img"
 cp $B4/byr.swf "$ISO/BYR.SWF"
+[ -f $B4/ubuntu-sounds-copyright.txt ] && cp $B4/ubuntu-sounds-copyright.txt "$ISO/SOUNDS.TXT"
 cat > "$ISO/README.TXT" <<'EOF'
 ByroTT 4.0 - Mirage
 Start the computer from this CD (BIOS or UEFI). Press F8 while it starts for
 ByroTT (Normal), ByroTT (Safe-Mode) and ByroTT (CLI Mode).
-ByroTT is an experimental OS: Linux + the FlashOS player.
+Linux + the FlashOS player.
+Start-up sound: the Ubuntu login sound (Canonical Ltd., CC BY-SA, ubuntu-sounds).
 EOF
 grub-mkrescue -o "$OUT" "$ISO" -- -volid BYROTT4 2>&1 | tail -3
 ls -l "$OUT" "$ISO/boot"

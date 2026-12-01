@@ -183,7 +183,15 @@ static void boot_screen(u32 ms) {
     }
     if (sound) {   /* let the jingle finish */
         u32 t1 = plat_ms();
-        while (music_playing() && !music_done() && plat_ms() - t1 < 2500) { music_tick(); audio_pump(); plat_sleep(10); }
+        while (music_playing() && !music_done() && plat_ms() - t1 < 8000) {
+            music_tick(); audio_pump(); plat_poll();
+            u32 t = plat_ms() - t0;   /* the dots go on while it plays */
+            video_fill(0, 0, scr_w, scr_h, SAND);
+            if (logo) blit(logo, cx - logo->w / 2, cy - logo->h / 2);
+            for (int i = 0; i < 4; i++) disc(cx - 45 + i * 30, cy + 130, 6, i == (int)(t / 300) % 4 ? 0xFFFFFFFFu : SAND_DOT);
+            video_present(0, 0, scr_w, scr_h);
+            plat_sleep(16);
+        }
         music_stop();
     }
 }

@@ -203,7 +203,7 @@ Press Start 2P (SIL Open Font License).
 ByroTT 4.0 "Mirage" is half Linux, half FlashOS: Linux does the hardware
 (drivers, disks, USB, network with https, sound) and the FlashOS player is
 the whole screen. Every app is Flash: the login is `logon.byr`, the desktop
-is `launcher.byr`, Setup is `setup.byr`. **ByroTT is an experimental OS.**
+is `launcher.byr`, Setup is `setup.byr`.
 
     curl -L -o "ByroTT 4.0.iso" https://github.com/xgbzdev/flashos/releases/download/byrott4/ByroTT.4.0.iso
 

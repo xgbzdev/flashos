@@ -4,7 +4,7 @@
 #include "kernel.h"
 
 #define BYR4_NAME "ByroTT 4.0 - Mirage"
-#define BYR4_VERSION "4.0.0"
+#define BYR4_VERSION "4.0.1"
 
 /* host/linux.c */
 void byr4_start(const char *root);   /* before the screen opens */
