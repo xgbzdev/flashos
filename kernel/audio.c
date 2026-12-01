@@ -458,10 +458,46 @@ static int alsa_open(const char *path, int rate) {
     if (ioctl(fd, SNDRV_PCM_IOCTL_PREPARE)) { close(fd); return -1; }
     return fd;
 }
+/* the card's mixer starts muted: switch every playback control on and set
+ * the playback volumes to 85% (ByroTT's own volume does the rest) */
+static void alsa_unmute(int card) {
+    char p[32];
+    snprintf(p, sizeof p, "/dev/snd/controlC%d", card);
+    int fd = open(p, O_RDWR | O_CLOEXEC);
+    if (fd < 0) return;
+    struct snd_ctl_elem_list l;
+    memset(&l, 0, sizeof l);
+    if (ioctl(fd, SNDRV_CTL_IOCTL_ELEM_LIST, &l) || !l.count) { close(fd); return; }
+    static struct snd_ctl_elem_id ids[256];
+    l.space = l.count > 256 ? 256 : l.count;
+    l.pids = ids;
+    if (ioctl(fd, SNDRV_CTL_IOCTL_ELEM_LIST, &l)) { close(fd); return; }
+    for (unsigned i = 0; i < l.used; i++) {
+        const char *n = (const char *)ids[i].name;
+        if (!strstr(n, "Playback") || strstr(n, "Capture") || strstr(n, "Mic") || strstr(n, "Line") ||
+            strstr(n, "CD") || strstr(n, "Video") || strstr(n, "Aux") || strstr(n, "Phone") || strstr(n, "Beep")) continue;
+        struct snd_ctl_elem_info inf;
+        memset(&inf, 0, sizeof inf);
+        inf.id = ids[i];
+        if (ioctl(fd, SNDRV_CTL_IOCTL_ELEM_INFO, &inf)) continue;
+        struct snd_ctl_elem_value v;
+        memset(&v, 0, sizeof v);
+        v.id = ids[i];
+        unsigned cnt = inf.count > 8 ? 8 : inf.count;
+        if (inf.type == SNDRV_CTL_ELEM_TYPE_BOOLEAN) for (unsigned k = 0; k < cnt; k++) v.value.integer.value[k] = 1;
+        else if (inf.type == SNDRV_CTL_ELEM_TYPE_INTEGER) {
+            long lo = inf.value.integer.min, hi = inf.value.integer.max;
+            for (unsigned k = 0; k < cnt; k++) v.value.integer.value[k] = lo + (hi - lo) * 85 / 100;
+        } else continue;
+        ioctl(fd, SNDRV_CTL_IOCTL_ELEM_WRITE, &v);
+    }
+    close(fd);
+}
 int audio_init(void) {
     if (pcm >= 0) return 1;
     if (alsa_tried || byr4_safe_mode()) return 0;
     alsa_tried = 1;
+    for (int c = 0; c < 4; c++) alsa_unmute(c);
     for (int c = 0; c < 4 && pcm < 0; c++) {
         char p[32];
         snprintf(p, sizeof p, "/dev/snd/pcmC%dD0p", c);

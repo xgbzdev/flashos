@@ -198,6 +198,42 @@ It is a ray caster written in ActionScript that draws into a 256 × 160
 BitmapData with `BitmapData.draw`, shown 4× for a chunky pixel look. Font:
 Press Start 2P (SIL Open Font License).
 
+## ByroTT 4.0 - Mirage
+
+ByroTT 4.0 "Mirage" is half Linux, half FlashOS: Linux does the hardware
+(drivers, disks, USB, network with https, sound) and the FlashOS player is
+the whole screen. Every app is Flash: the login is `logon.byr`, the desktop
+is `launcher.byr`, Setup is `setup.byr`. **ByroTT is an experimental OS.**
+
+    curl -L -o "ByroTT 4.0.iso" https://github.com/xgbzdev/flashos/releases/download/byrott4/ByroTT.4.0.iso
+
+Start the computer from the ISO (a CD in VirtualBox, or a USB stick; BIOS or
+UEFI, 1 GB of memory is plenty). Setup installs ByroTT on a hard disk (it
+erases the disk) or press **T** to try it without installing.
+
+- **Boot**: a sand-coloured screen with the logo and four dots, and a short
+  start-up sound. Press **F8** while it starts for the boot options:
+  ByroTT (Normal), ByroTT (Safe-Mode) and ByroTT (CLI Mode).
+- **Desktop**: a menu bar like a Mac's: the logo is the start button, then
+  the app in front and its menus (File, Edit, View, Window, Help); File makes
+  new folders and files. The dock is at the bottom left. Windows have
+  minimise, full window and close. **Alt+Tab** opens the Task Manager, also
+  over a game in its window. The Internet app opens https sites.
+- **Tiles**: the whole UI, letters included, is drawn from one picture,
+  `tileset.png` (8x8 tiles, like an old RPG map; `tileset.txt` says where
+  each piece is). Edit it and the UI changes.
+- **Safe Mode**: 800x600, black background, no sound, no network.
+- **CLI Mode**: the verbose boot, then a command line to repair the system
+  (`disks`, `check`, `log`, `net`, `reset ui`), run `.swf` and `.byr` apps,
+  and write little programs (`color`, `text`, `rect`, `circle`, `beep`,
+  `wait`, `key`) that `export` saves as a SWF file or a `.byr` app.
+- `BYR.SWF` on the CD only says, on FlashOS, that this OS is not compatible
+  with FlashOS.
+
+A `.byr` app is a package: `manifest.txt` (name, icon, main), the SWF and its
+files (`tools/mkbyr.py`). The CD is built by `make byrott4` and
+`tools/byrott4_iso.sh` (Ubuntu's kernel and drivers, busybox, GRUB).
+
 ## ByroTT 3.0
 
 **`ByroTT 3.0.iso`** (on GitHub: `ByroTT.3.0.iso`) holds ByroTT 3.0, a desktop

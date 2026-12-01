@@ -52,11 +52,22 @@ jobs:
         if: always()
         run: sudo chown -R $USER ~/apt-cache || true
 
-      - name: Publish the test build (pre-release byrott4-test)
+      - name: Publish (release "byrott4", replaced by every build)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           (cd screenshots4 && zip -q ../screenshots4.zip *)
+          {
+            echo "ByroTT 4.0 - Mirage (build ${GITHUB_RUN_NUMBER}, ${GITHUB_SHA::7}): Linux + the FlashOS player."
+            echo "Start the computer from the ISO (CD or USB stick, BIOS or UEFI). F8 while it starts: Normal, Safe-Mode, CLI Mode."
+            echo "ByroTT is an experimental OS."
+            echo
+            echo "QEMU sound test (start-up sound):"
+            echo '```'
+            cat screenshots4/audio-report.txt || true
+            echo '```'
+          } > notes4.md
           gh release delete byrott4-test --yes --cleanup-tag || true
-          gh release create byrott4-test "ByroTT 4.0.iso" screenshots4.zip --prerelease \
-            --title "ByroTT 4.0 - Mirage (test build ${GITHUB_RUN_NUMBER})" --notes "Test build of ByroTT 4.0: Linux + the FlashOS player."
+          gh release delete byrott4 --yes --cleanup-tag || true
+          gh release create byrott4 "ByroTT 4.0.iso" screenshots4.zip screenshots4/b4_*.png \
+            --title "ByroTT 4.0 - Mirage (build ${GITHUB_RUN_NUMBER})" --notes-file notes4.md --latest=false
