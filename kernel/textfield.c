@@ -320,6 +320,72 @@ static void fill_local(mat m, float x0, float y0, float x1, float y1, u32 col) {
     fill_rect_masked(a, b, c - a, d - b, col);
 }
 
+/* ---------------------------------------------------------------- tile font
+ * ByroTT 4.0: text in the Unifont font is drawn from the letters of the UI
+ * tileset (tileset.png + tileset.txt, "ch.<code> col row w h" in 8 px tiles),
+ * so editing a letter there changes it everywhere. */
+static u8 tfont[256][16];
+static u8 thave[256];
+static int tfont_state;   /* 0 not loaded, 1 ok, -1 none */
+static int tile_font(void) {
+    if (tfont_state) return tfont_state > 0;
+    tfont_state = -1;
+    kfile pf, tf;
+    if (!fs_find("tileset.png", &pf) || !fs_find("tileset.txt", &tf)) return 0;
+    bitmap *b = image_decode_file(pf.data, pf.size);
+    if (!b || !b->px) return 0;
+    const char *t = (const char *)tf.data, *end = t + tf.size;
+    while (t < end) {
+        const char *ln = t;
+        while (t < end && *t != '\n') t++;
+        if (ln + 3 < t && ln[0] == 'c' && ln[1] == 'h' && ln[2] == '.') {
+            int v[5] = {0}, k = 0;
+            const char *p = ln + 3;
+            while (p < t && k < 5) {
+                while (p < t && (*p < '0' || *p > '9')) p++;
+                if (p >= t) break;
+                while (p < t && *p >= '0' && *p <= '9') v[k] = v[k] * 10 + (*p++ - '0');
+                k++;
+            }
+            if (k == 5 && v[0] < 256 && v[3] == 1 && v[4] == 2) {
+                int x0 = v[1] * 8, y0 = v[2] * 8;
+                for (int r = 0; r < 16; r++) {
+                    u8 bits = 0;
+                    for (int c = 0; c < 8; c++) {
+                        int x = x0 + c, y = y0 + r;
+                        if (x < b->w && y < b->h && (b->px[y * b->w + x] >> 24) > 128) bits |= (u8)(0x80 >> c);
+                    }
+                    tfont[v[0]][r] = bits;
+                }
+                thave[v[0]] = 1;
+            }
+        }
+        t++;
+    }
+    tfont_state = thave['A'] ? 1 : -1;
+    return tfont_state > 0;
+}
+/* one letter from the tileset; 0 if it cannot be drawn sharp (tiny / rotated) */
+static int tile_glyph(u8 c, mat m, float x, float base, float h, u32 col) {
+    if (!thave[c] || m.b != 0 || m.c != 0) return 0;
+    float ps = m.a * h / 16.0f;            /* screen pixels per font pixel */
+    if (ps < 0.75f) return 0;
+    int p = (int)(ps + 0.5f);
+    if (kabs(ps - (float)p) > 0.08f) return 0;   /* scaled (Full Window): smooth letters */
+    int ox = (int)(m.a * x + m.tx + 0.5f);
+    int oy = (int)(m.d * base + m.ty + 0.5f) - 14 * p;
+    for (int r = 0; r < 16; r++) {
+        u8 bits = tfont[c][r];
+        for (int cx = 0; cx < 8 && bits; ) {
+            if (!(bits & (0x80 >> cx))) { cx++; continue; }
+            int s = cx;
+            while (cx < 8 && (bits & (0x80 >> cx))) cx++;
+            fill_rect_masked(ox + s * p, oy + r * p, (cx - s) * p, p, col);
+        }
+    }
+    return 1;
+}
+
 void tf_render(inst *in, mat m, const cxf *cx) {
     etext_def *e = in->et;
     float bx0 = (float)e->bounds[0], bx1 = (float)e->bounds[1], by0 = (float)e->bounds[2], by1 = (float)e->bounds[3];
@@ -353,14 +419,17 @@ void tf_render(inst *in, mat m, const cxf *cx) {
             if (xb > xa) fill_local(m, xa, ly, xb, ly + mt.lineh, cx_apply(cx, 0xFF9AD8FFu));
         }
         if (mt.fd) {
+            int tiles = mt.fd->name && !kstricmp(mt.fd->name, "Unifont") && tile_font();
             for (int i = Ls[l]; i < Le[l]; i++) {
                 u8 c = pw ? '*' : t[i];
                 float w = adv(&mt, c);
                 if (x + w > right + G) break;
                 int g = mt.fd->map[c];
                 if (g >= 0 && c != ' ' && c != '\t' && mt.fd->glyph[g]) {
-                    mat gm = {mt.scale, 0, 0, mt.scale, x, ly + mt.ascent};
-                    draw_glyph(mt.fd->glyph[g], mat_mul(m, gm), cx, e->color);
+                    if (!(tiles && tile_glyph(c, m, x, ly + mt.ascent, mt.h, col))) {
+                        mat gm = {mt.scale, 0, 0, mt.scale, x, ly + mt.ascent};
+                        draw_glyph(mt.fd->glyph[g], mat_mul(m, gm), cx, e->color);
+                    }
                 }
                 x += w;
             }

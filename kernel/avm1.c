@@ -6,6 +6,7 @@
 
 /* ================================================================ math */
 #ifdef HOSTED
+#include <stdio.h>
 #include <math.h>
 num m_floor(num x) { return floor(x); }
 num m_sin(num x) { return sin(x); }
@@ -1349,7 +1350,15 @@ static val run_code(ctx *c, const u8 *code, u32 len) {
             break;
         }
         case 0x25: { inst *t = target_of(c, pop()); if (t && t != root) inst_remove(t); break; }
-        case 0x26: pop(); break; /* trace */
+        case 0x26: { /* trace */
+            val tv = pop();
+#ifdef HOSTED
+            fprintf(stderr, "trace: %s\n", as_tostring(tv));
+#else
+            (void)tv;
+#endif
+            break;
+        }
         case 0x27: {
             inst *t = target_of(c, pop());
             int lock = to_bool(pop()), con = to_bool(pop());
@@ -3318,9 +3327,76 @@ static val nf_bSetVol(ctx *c, val th, val *a, int n) {
 }
 static val nf_bMuted(ctx *c, val th, val *a, int n) { (void)c; (void)th; (void)a; (void)n; return vbool(audio_get_muted()); }
 static val nf_bSetMuted(ctx *c, val th, val *a, int n) { (void)c; (void)th; audio_set_muted(to_bool(ARG(0))); return vundef(); }
+#ifdef LINUXOS
+/* ByroTT 4.0 (Linux edition) */
+#include "byr4.h"
+void byr_next(const char *name, const char *arg);
+int cli_export_swf(const char *prog, const char *name);
+static val nf_4Next(ctx *c, val th, val *a, int n) { (void)c; (void)th; byr_next(as_tostring(ARG(0)), n > 1 ? as_tostring(a[1]) : ""); return vundef(); }
+static val nf_4Safe(ctx *c, val th, val *a, int n) { (void)c; (void)th; (void)a; (void)n; return vbool(byr4_safe_mode()); }
+static val nf_4AltTab(ctx *c, val th, val *a, int n) { (void)c; (void)th; (void)a; (void)n; return vnum(byr4_alt_tab()); }
+/* beep(frequency, ms): a square-wave note */
+static s16 *beep_pcm;
+static val nf_4Beep(ctx *c, val th, val *a, int n) {
+    (void)c; (void)th;
+    int f = to_i32(ARG(0)), ms = n > 1 ? to_i32(a[1]) : 300;
+    if (f <= 0 || ms <= 0 || !audio_init()) return vundef();
+    if (ms > 2000) ms = 2000;
+    int rate = audio_rate(), frames = rate * ms / 1000, per = rate / f;
+    if (per < 2) per = 2;
+    if (!beep_pcm) beep_pcm = amalloc(96000 * 2 * 2);
+    if (!beep_pcm) return vundef();
+    for (int i = 0; i < frames; i++) {
+        int env = i < frames - 400 ? 6000 : 6000 * (frames - i) / 400;
+        beep_pcm[i * 2] = beep_pcm[i * 2 + 1] = (s16)(((i % per) < per / 2) ? env : -env);
+    }
+    audio_play(beep_pcm, (u32)frames, rate, 0, 256, 7, 7);
+    return vundef();
+}
+static val nf_4Export(ctx *c, val th, val *a, int n) { (void)c; (void)th; return vbool(cli_export_swf(as_tostring(ARG(0)), as_tostring(n > 1 ? a[1] : vundef()))); }
+/* apps(): the .byr packages (built in and saved on the disk): [{file, name, icon}] */
+static val nf_4Apps(ctx *c, val th, val *a, int n) {
+    (void)c; (void)th; (void)a; (void)n;
+    obj *arr = new_array();
+    if (!arr) return vobj(NULL);
+    int k = 0;
+    for (int i = 0; i < fs_count() + docs_count(); i++) {
+        const char *nm;
+        const u8 *d = NULL;
+        u32 sz = 0;
+        kfile f;
+        if (i < fs_count()) { if (!fs_get(i, &f)) continue; nm = f.name; d = f.data; sz = f.size; }
+        else if (!docs_get(i - fs_count(), &nm, &sz)) continue;
+        u32 l = kstrlen(nm);
+        if (l < 5 || kstricmp(nm + l - 4, ".byr")) continue;
+        obj *o = new_obj(obj_proto);
+        if (!o) break;
+        set_own(o, "file", vstr(astrdup(nm)));
+        const u8 *m;
+        u32 mn;
+        char title[64] = "";
+        if (d && byr_unpack(d, sz, "manifest.txt", &m, &mn)) {
+            for (u32 j = 0; j + 5 < mn; j++)
+                if ((j == 0 || m[j - 1] == '\n') && !kstrnicmp((const char *)m + j, "name=", 5)) {
+                    u32 q = 0;
+                    j += 5;
+                    while (j < mn && m[j] != '\n' && m[j] != '\r' && q < 63) title[q++] = (char)m[j++];
+                    title[q] = 0;
+                    break;
+                }
+        }
+        set_own(o, "name", vstr(astrdup(title[0] ? title : nm)));
+        arr_set(arr, k++, vobj(o));
+    }
+    return vobj(arr);
+}
+#endif
 static void byrott_api(obj *f) {
     net_buf = NULL;
     img_buf = img_pool = NULL; img_n = 0; img_used = 0;
+#ifdef LINUXOS
+    beep_pcm = NULL;
+#endif
     set_hidden(f, "edition", vstr("ByroTT"));
     def_native(f, "install", nf_bInstall);
     def_native(f, "disks", nf_bDisks);
@@ -3348,6 +3424,16 @@ static void byrott_api(obj *f) {
     def_native(f, "setVolume", nf_bSetVol);
     def_native(f, "muted", nf_bMuted);
     def_native(f, "setMuted", nf_bSetMuted);
+#ifdef LINUXOS
+    set_hidden(f, "osName", vstr(BYR4_NAME));
+    set_hidden(f, "osVersion", vstr(BYR4_VERSION));
+    def_native(f, "next", nf_4Next);
+    def_native(f, "safeMode", nf_4Safe);
+    def_native(f, "altTab", nf_4AltTab);
+    def_native(f, "apps", nf_4Apps);
+    def_native(f, "exportProgram", nf_4Export);
+    def_native(f, "beep", nf_4Beep);
+#endif
 }
 #endif
 

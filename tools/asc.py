@@ -919,9 +919,16 @@ class Gen:
             for a in reversed(args):
                 self.ex(a)
             c.push(len(args))
-            if callee[0] == "id":
+            if callee[0] == "id" and callee[1] not in self.regs:
                 c.push(callee[1])
                 c.op(0x3D)
+            elif callee[0] == "id":
+                # a function kept in a register (a local variable or a
+                # parameter): CallFunction would look it up by name and miss
+                # it, so call the value itself (CallMethod, no method name)
+                self.ex(callee)
+                c.push(None)
+                c.op(0x52)
             elif callee[0] in ("mem", "idx"):
                 self.ex(callee[1])
                 self.key(callee)

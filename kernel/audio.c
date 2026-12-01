@@ -394,6 +394,97 @@ void audio_halt(void) {
     if (!card_ok) return;
     for (int i = 0; i < NBUF; i++) memset(dbuf[i], 0, sizeof dbuf[i]);
 }
+#elif defined(LINUXOS)
+/* ByroTT 4.0 on Linux: ALSA, through the kernel's PCM device directly
+ * (no libasound): 48 kHz, 16-bit stereo, 4 periods of 1024 frames. */
+#include <fcntl.h>
+#include <unistd.h>
+#include <errno.h>
+#include <stdio.h>
+#include <sys/ioctl.h>
+#include <sound/asound.h>
+int byr4_safe_mode(void);
+static int pcm = -1, alsa_tried;
+static s16 pend[1024 * 2];
+static u32 pend_n, pend_off;
+static void mask_set(struct snd_pcm_hw_params *p, int n, unsigned v) {
+    struct snd_mask *m = &p->masks[n - SNDRV_PCM_HW_PARAM_FIRST_MASK];
+    memset(m, 0, sizeof *m);
+    m->bits[v >> 5] |= 1u << (v & 31);
+}
+static void ival_set(struct snd_pcm_hw_params *p, int n, unsigned v) {
+    struct snd_interval *i = &p->intervals[n - SNDRV_PCM_HW_PARAM_FIRST_INTERVAL];
+    i->min = i->max = v;
+    i->integer = 1;
+    i->openmin = i->openmax = i->empty = 0;
+}
+static void params_any(struct snd_pcm_hw_params *p) {
+    memset(p, 0, sizeof *p);
+    for (int n = SNDRV_PCM_HW_PARAM_FIRST_MASK; n <= SNDRV_PCM_HW_PARAM_LAST_MASK; n++)
+        memset(&p->masks[n - SNDRV_PCM_HW_PARAM_FIRST_MASK], 0xFF, sizeof(struct snd_mask));
+    for (int n = SNDRV_PCM_HW_PARAM_FIRST_INTERVAL; n <= SNDRV_PCM_HW_PARAM_LAST_INTERVAL; n++) {
+        struct snd_interval *i = &p->intervals[n - SNDRV_PCM_HW_PARAM_FIRST_INTERVAL];
+        i->min = 0; i->max = ~0u;
+    }
+    p->rmask = ~0u;
+    p->info = ~0u;
+}
+static int alsa_open(const char *path, int rate) {
+    int fd = open(path, O_RDWR | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0) return -1;
+    struct snd_pcm_hw_params hp;
+    params_any(&hp);
+    mask_set(&hp, SNDRV_PCM_HW_PARAM_ACCESS, SNDRV_PCM_ACCESS_RW_INTERLEAVED);
+    mask_set(&hp, SNDRV_PCM_HW_PARAM_FORMAT, SNDRV_PCM_FORMAT_S16_LE);
+    mask_set(&hp, SNDRV_PCM_HW_PARAM_SUBFORMAT, SNDRV_PCM_SUBFORMAT_STD);
+    ival_set(&hp, SNDRV_PCM_HW_PARAM_SAMPLE_BITS, 16);
+    ival_set(&hp, SNDRV_PCM_HW_PARAM_FRAME_BITS, 32);
+    ival_set(&hp, SNDRV_PCM_HW_PARAM_CHANNELS, 2);
+    ival_set(&hp, SNDRV_PCM_HW_PARAM_RATE, (unsigned)rate);
+    ival_set(&hp, SNDRV_PCM_HW_PARAM_PERIOD_SIZE, 1024);
+    ival_set(&hp, SNDRV_PCM_HW_PARAM_PERIODS, 4);
+    if (ioctl(fd, SNDRV_PCM_IOCTL_HW_PARAMS, &hp)) { close(fd); return -1; }
+    struct snd_pcm_sw_params sp;
+    memset(&sp, 0, sizeof sp);
+    sp.tstamp_mode = SNDRV_PCM_TSTAMP_NONE;
+    sp.period_step = 1;
+    sp.avail_min = 1024;
+    sp.start_threshold = 2048;
+    sp.stop_threshold = 4096;
+    sp.silence_size = 0;
+    sp.boundary = 4096;
+    while (sp.boundary * 2 <= 0x7FFFFFFFu - 4096) sp.boundary *= 2;
+    ioctl(fd, SNDRV_PCM_IOCTL_SW_PARAMS, &sp);
+    if (ioctl(fd, SNDRV_PCM_IOCTL_PREPARE)) { close(fd); return -1; }
+    return fd;
+}
+int audio_init(void) {
+    if (pcm >= 0) return 1;
+    if (alsa_tried || byr4_safe_mode()) return 0;
+    alsa_tried = 1;
+    for (int c = 0; c < 4 && pcm < 0; c++) {
+        char p[32];
+        snprintf(p, sizeof p, "/dev/snd/pcmC%dD0p", c);
+        if ((pcm = alsa_open(p, 48000)) >= 0) out_rate = 48000;
+        else if ((pcm = alsa_open(p, 44100)) >= 0) out_rate = 44100;
+    }
+    if (pcm < 0) fprintf(stderr, "byrott: no sound card (ALSA)\n");
+    return pcm >= 0;
+}
+int audio_rate(void) { return out_rate; }
+void audio_pump(void) {
+    if (pcm < 0) return;
+    for (int k = 0; k < 8; k++) {
+        if (pend_off >= pend_n) { mix(pend, 1024); pend_n = 1024; pend_off = 0; }
+        struct snd_xferi x = {0, pend + pend_off * 2, pend_n - pend_off};
+        if (ioctl(pcm, SNDRV_PCM_IOCTL_WRITEI_FRAMES, &x)) {
+            if (errno == EPIPE) { ioctl(pcm, SNDRV_PCM_IOCTL_PREPARE); continue; }   /* underrun */
+            return;                                                                   /* EAGAIN: full */
+        }
+        pend_off += (u32)x.result;
+    }
+}
+void audio_halt(void) { audio_stop_all(); }
 #else
 /* simulator: mix into a capture file instead of a sound card */
 #include <stdio.h>

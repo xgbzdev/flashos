@@ -1,0 +1,50 @@
+name: ByroTT 4.0 (Mirage)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  byrott4:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nasm gcc-multilib libssl-dev python3-pil python3-numpy python3-fonttools \
+            busybox-static grub-pc-bin grub-efi-amd64-bin grub-common xorriso mtools zstd kmod e2fsprogs cpio \
+            ca-certificates qemu-system-x86 dosfstools
+          sudo chmod 666 /dev/kvm || true
+
+      - name: Build the player and its apps
+        run: |
+          make apps
+          make byrott4
+
+      - name: Build ByroTT 4.0.iso (Linux + the FlashOS player)
+        run: bash tools/byrott4_iso.sh "ByroTT 4.0.iso"
+
+      - name: Boot tests in QEMU
+        run: |
+          truncate -s 4G b4.img
+          python3 tools/qemu_test4.py "ByroTT 4.0.iso" screenshots4 f8cli || true
+          python3 tools/qemu_test4.py "ByroTT 4.0.iso" screenshots4 setup b4.img || true
+          python3 tools/qemu_test4.py "ByroTT 4.0.iso" screenshots4 boot b4.img || true
+          python3 tools/qemu_test4.py "ByroTT 4.0.iso" screenshots4 safe b4.img || true
+          python3 tools/qemu_test4.py "ByroTT 4.0.iso" screenshots4 audio b4audio.wav || true
+          python3 tools/analyse_audio.py b4audio.wav | tee screenshots4/audio-report.txt || true
+          ls -l screenshots4
+
+      - name: Upload the ISO and the screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: byrott4
+          path: |
+            ByroTT 4.0.iso
+            screenshots4

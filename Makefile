@@ -123,6 +123,61 @@ $(BYRDIR)/sim: host/sim.c $(KSRC) kernel/kernel.h kernel/swf.h | build
 	cc -DHOSTED -DBYROTT -O2 -g -Ikernel -o $@ host/sim.c $(KSRC) -lm
 .PHONY: byrott
 
+# ---- ByroTT 4.0 "Mirage": Linux + the FlashOS player (a Linux program) ----
+# make byrott4 builds the player and its files; the ISO (Linux kernel,
+# GRUB, busybox) is put together by tools/byrott4_iso.sh (CI downloads them).
+B4      := build/byr4
+B4SRC   := kernel/music.c kernel/lib.c kernel/video.c kernel/fs.c kernel/inflate.c kernel/render.c \
+           kernel/player.c kernel/avm1.c kernel/cdfs.c kernel/audio.c kernel/image.c kernel/textfield.c \
+           kernel/flv.c kernel/byr4.c kernel/cli4.c host/linux.c
+B4FONT  := --font apps/byrott/unifont.otf "Unifont"
+B4ART   := $(filter-out %_s.png,$(wildcard apps/byrott/art/icon_*.png)) $(wildcard apps/byrott/art/icon_*_s.png) \
+           $(wildcard apps/byrott/art/avatar_*.png) apps/byrott/art/logo_big.png apps/byrott/art/logo_mid.png \
+           apps/byrott/art/logo_small.png apps/byrott/art/logo_tiny.png apps/byrott/art/web_offline.png \
+           apps/byrott/music/byrott-theme.mp3 apps/byrott/music/startup.mp3
+$(B4)/byrott: $(B4SRC) kernel/kernel.h kernel/swf.h kernel/audio.h kernel/byr4.h | build
+	mkdir -p $(B4)
+	cc -static -O2 -g -Wall -Wno-format-truncation -Wno-format-overflow -Wno-unused-function -DHOSTED -DBYROTT -DLINUXOS \
+		-Ikernel -o $@ $(B4SRC) -lssl -lcrypto -lm -lpthread 2>&1 | grep -v "statically linked\|in function" || true
+	test -x $@
+$(B4)/art.stamp: tools/byrott_tiles.py apps/byrott/unifont.otf $(wildcard apps/byrott/art/*.png) | build
+	$(PY) tools/byrott_tiles.py $(B4)
+	touch $@
+$(B4)/%.full.as: apps/byrott/tiles.inc.as apps/byrott/%.as | build
+	mkdir -p $(B4)
+	cat $^ > $@
+$(B4)/logon.byr: $(B4)/logon.full.as tools/asc.py tools/mkbyr.py $(B4)/art.stamp
+	$(PY) tools/asc.py $< $(B4)/logon.swf $(B4FONT) --title "Logon" --fps 30
+	$(PY) tools/mkbyr.py $@ --name "Logon" --main $(B4)/logon.swf --icon apps/byrott/art/icon_about.png
+$(B4)/launcher.byr: $(B4)/launcher.full.as tools/asc.py tools/mkbyr.py $(B4)/art.stamp
+	$(PY) tools/asc.py $< $(B4)/launcher.swf $(BYRFONTS) --title "ByroTT" --fps 30
+	$(PY) tools/mkbyr.py $@ --name "ByroTT Desktop" --main $(B4)/launcher.swf --icon apps/byrott/art/logo_small.png
+$(B4)/setup.byr: apps/byrott/setup4.as tools/asc.py tools/mkbyr.py | build
+	mkdir -p $(B4)
+	$(PY) tools/asc.py $< $(B4)/setup.swf $(B4FONT) --title "ByroTT Setup" --fps 30
+	$(PY) tools/mkbyr.py $@ --name "ByroTT Setup" --main $(B4)/setup.swf --icon apps/byrott/art/logo_small.png
+$(B4)/cliprog.swf: apps/byrott/cliprog.as tools/asc.py | build
+	mkdir -p $(B4)
+	$(PY) tools/asc.py $< $@ $(B4FONT) --title "ByroTT CLI program" --fps 30
+$(B4)/byr.swf: apps/byrott/incompat.as tools/asc.py | build
+	mkdir -p $(B4)
+	$(PY) tools/asc.py $< $@ $(B4FONT) --title "ByroTT 4.0" --fps 30
+$(B4)/flashfs.bin: tools/mkfs.py $(B4)/logon.byr $(B4)/launcher.byr $(B4)/setup.byr $(B4)/cliprog.swf $(B4)/art.stamp \
+                   build/apps/Maze.swf build/apps/FlashNotepad.swf build/apps/BallGame.swf $(B4ART)
+	cp build/apps/Maze.swf $(B4)/store_maze.swf
+	cp build/apps/FlashNotepad.swf $(B4)/store_flashnotepad.swf
+	cp build/apps/BallGame.swf $(B4)/ballgame.swf
+	$(PY) tools/mkfs.py $@ $(B4)/logon.byr $(B4)/launcher.byr $(B4)/setup.byr $(B4)/cliprog.swf $(B4)/tileset.png \
+		$(B4)/tileset.txt $(B4)/boot_logo.png $(B4)/wall_sand.jpg $(B4)/icon_earth.png $(B4)/icon_earth_s.png \
+		$(B4)/store_maze.swf $(B4)/store_flashnotepad.swf $(B4)/ballgame.swf $(B4ART)
+# private/wallpapers/pyramids-planet.jpg stays out of the public build: a
+# local build adds it as extra.bin (see tools/byrott4_private.py)
+$(B4)/font.bin: host/make_font.py | build
+	mkdir -p $(B4)
+	$(PY) host/make_font.py $@
+byrott4: $(B4)/byrott $(B4)/flashfs.bin $(B4)/font.bin $(B4)/byr.swf
+.PHONY: byrott4
+
 run: build/FlashOS.iso
 	qemu-system-i386 -m 256 -vga std -cdrom $< -boot d
 

@@ -24,7 +24,7 @@ int fs_add_file(const char *name, const u8 *data, u32 len, int tag) {
     int slot = -1;
     for (int i = 0; i < ndl; i++) if (!kstricmp(dl[i].name, name) && dl[i].tag == tag) slot = i;
     if (slot < 0) { if (ndl >= 32) return 0; slot = ndl++; }
-    u8 *dst = (u8 *)(((u32)(base + size) - len) & ~15u);
+    u8 *dst = (u8 *)(((unsigned long)(base + size) - len) & ~15ul);
     memmove(dst, data, len);
     net_reserved += (u32)(base + size - dst);
     kstrcpy(dl[slot].name, name, 56);
