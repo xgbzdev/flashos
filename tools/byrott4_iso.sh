@@ -85,13 +85,19 @@ for p in /usr/sbin/wpa_supplicant /usr/sbin/wpa_cli /usr/sbin/grub-install /usr/
 done
 ln -sf mke2fs "$ROOT/sbin/mkfs.ext4"
 # Wi-Fi firmware (the newest file of each Intel card, and the common others)
-( cd "$KC" && ls linux-firmware_*.deb >/dev/null 2>&1 || apt-get download linux-firmware )
+# (Ubuntu splits the firmware: linux-firmware and the packages it depends on)
+FWP="linux-firmware $(apt-cache depends linux-firmware | awk '/Depends: linux-firmware/{print $2}' | sort -u | tr '\n' ' ')"
+echo "firmware packages: $FWP"
+( cd "$KC" && for p in $FWP; do ls ${p}_*.deb >/dev/null 2>&1 || apt-get download "$p" || true; done )
 mkdir -p "$W/fw" "$ROOT/lib/firmware"
-dpkg-deb --fsys-tarfile "$KC"/linux-firmware_*.deb | tar -x -C "$W/fw" --wildcards \
+for p in $FWP; do for d in "$KC"/${p}_*.deb; do [ -f "$d" ] || continue
+dpkg-deb --fsys-tarfile "$d" | tar -x -C "$W/fw" --wildcards \
     './lib/firmware/iwlwifi-*' './lib/firmware/ath9k_htc/*' './lib/firmware/ath10k/*' './lib/firmware/ath11k/*' \
     './lib/firmware/rtlwifi/*' './lib/firmware/rtw88/*' './lib/firmware/rtw89/*' './lib/firmware/mediatek/mt76*' \
     './lib/firmware/mediatek/WIFI_*' './lib/firmware/rt2870*' './lib/firmware/rt73*' './lib/firmware/brcm/brcmfmac43*' \
-    './lib/firmware/regulatory.db*' 2>/dev/null || true
+    './lib/firmware/regulatory.db*' './usr/lib/firmware/*' 2>/dev/null || true
+done; done
+[ -d "$W/fw/usr/lib/firmware" ] && { mkdir -p "$W/fw/lib/firmware"; cp -a "$W/fw/usr/lib/firmware/." "$W/fw/lib/firmware/"; }
 F=$W/fw/lib/firmware
 if [ -d "$F" ]; then
     ( cd "$F" && for pre in $(ls iwlwifi-* 2>/dev/null | sed -E 's/-[0-9]+\.ucode.*$//' | sort -u); do
