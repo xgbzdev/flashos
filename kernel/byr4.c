@@ -105,9 +105,10 @@ void byr4_script_tick(void) {
                 byr4_inject_key(code, 1); byr4_inject_key(code, 0);
                 if (sh) byr4_inject_key(42, 0);
             }
-        } else if (!strcmp(k, "mouse")) { int x = 0, y = 0; sscanf(a, "%d %d", &x, &y); byr4_inject_mouse(x, y, 0); }
+        } else if (!strcmp(k, "mouse")) { int x = 0, y = 0, ox, oy, ob; sscanf(a, "%d %d", &x, &y); plat_mouse(&ox, &oy, &ob); byr4_inject_mouse(x, y, ob); }
         else if (!strcmp(k, "mdown")) { int x, y, b; plat_mouse(&x, &y, &b); byr4_inject_mouse(x, y, 1); }
         else if (!strcmp(k, "mup")) { int x, y, b; plat_mouse(&x, &y, &b); byr4_inject_mouse(x, y, 0); }
+        else if (!strcmp(k, "rdown")) { int x, y, b; plat_mouse(&x, &y, &b); byr4_inject_mouse(x, y, 2); }
         else if (!strcmp(k, "wheel")) byr4_inject_wheel(atoi(a));
     }
     busy = 0;
@@ -310,6 +311,41 @@ static void app_missing(const char *name) {
     }
 }
 
+/* the keyboard layout saved by Setup / Settings (byrott.cfg: keyboard=it) */
+void byr4_load_layout(void) {
+    u32 n;
+    u8 *d = docs_read("byrott.cfg", &n, (void *(*)(u32))malloc);
+    if (!d) return;
+    d[n] = 0;
+    for (char *p = (char *)d; p && *p; p = strchr(p, '\n') ? strchr(p, '\n') + 1 : NULL)
+        if (!strncmp(p, "keyboard=", 9)) {
+            char code[8] = "";
+            sscanf(p + 9, "%7[a-z]", code);
+            byr4_set_layout(code);
+        }
+    free(d);
+}
+
+/* keyboard=<code> into byrott.cfg, keeping its other lines */
+void byr4_save_layout(void) {
+    u32 sz = 0;
+    u8 *d = docs_read("byrott.cfg", &sz, (void *(*)(u32))malloc);
+    static char o[16384];
+    int k = 0;
+    if (d) {
+        d[sz] = 0;
+        for (char *p = (char *)d; *p;) {
+            char *e = strchr(p, '\n');
+            int l = e ? (int)(e - p) : (int)strlen(p);
+            if (strncmp(p, "keyboard=", 9) && l && k + l + 2 < (int)sizeof o) { memcpy(o + k, p, l); k += l; o[k++] = '\n'; }
+            p += l + (e ? 1 : 0);
+        }
+        free(d);
+    }
+    k += snprintf(o + k, sizeof o - k, "keyboard=%s\n", byr4_layout());
+    docs_write("byrott.cfg", (const u8 *)o, (u32)k);
+}
+
 void kmain(void) {
     u32 hsize;
     void *heap = plat_heap(&hsize);
@@ -317,6 +353,7 @@ void kmain(void) {
     plat_init();
     video_init();
     render_init();
+    byr4_load_layout();
     if (mode_cli) { cli_main(); return; }
     cd_scan();
     boot_screen(getenv("BYR_FAST") ? 300 : 2600);
@@ -457,6 +494,7 @@ const char *byr_install(int i) {
     if (ok) ok = sh("echo 'ByroTT 4.0 - Mirage' > /mnt/t/byrott4.installed");
     /* the documents of the CD session (tried without installing) come along */
     if (ok && !installed) sh("cp /tmp/docs/* /mnt/t/docs/ 2>/dev/null; true");
+    if (ok) sh("cp /run/byrott/wpa.conf /mnt/t/wifi.conf 2>/dev/null; true");   /* the Wi-Fi network chosen in Setup */
     inst_box("Installing the boot loader (GRUB)...", "", 75);
     if (ok) {
         snprintf(cmd, sizeof cmd, "/usr/sbin/grub-install --target=i386-pc --boot-directory=/mnt/t/boot "
@@ -467,5 +505,129 @@ const char *byr_install(int i) {
     umount("/mnt/t");
     if (!ok) return "copying the system failed";
     inst_box("Done.", "", 100);
+    return "ok";
+}
+
+/* ================================================================ Wi-Fi
+ * wpa_supplicant (started by /init when there is a Wi-Fi card) does the
+ * work; ByroTT talks to it with wpa_cli. Saved networks: /data/wifi.conf on
+ * the installed disk (/run/byrott/wpa.conf on the CD). */
+#include <sys/wait.h>
+static char wifi_if[32];
+const char *byr4_wifi_if(void) {
+    wifi_if[0] = 0;
+    DIR *d = opendir("/sys/class/net");
+    struct dirent *e;
+    while (d && (e = readdir(d))) {
+        char p[300];
+        struct stat st;
+        snprintf(p, sizeof p, "/sys/class/net/%s/wireless", e->d_name);
+        if (e->d_name[0] != '.' && !stat(p, &st)) { snprintf(wifi_if, sizeof wifi_if, "%s", e->d_name); break; }
+    }
+    if (d) closedir(d);
+    return wifi_if[0] ? wifi_if : NULL;
+}
+/* run a program (no shell: names and passwords are passed as they are) */
+static int run(char *const argv[], char *out, int max) {
+    int pf[2];
+    if (pipe(pf)) return -1;
+    pid_t p = fork();
+    if (p == 0) {
+        dup2(pf[1], 1); dup2(pf[1], 2);
+        close(pf[0]); close(pf[1]);
+        execvp(argv[0], argv);
+        _exit(127);
+    }
+    close(pf[1]);
+    int n = 0, r;
+    while (out && n < max - 1 && (r = (int)read(pf[0], out + n, max - 1 - n)) > 0) n += r;
+    if (out) out[n] = 0;
+    close(pf[0]);
+    int st = 0;
+    waitpid(p, &st, 0);
+    return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+}
+static int wpa(const char *a1, const char *a2, const char *a3, const char *a4, char *out, int max) {
+    char *argv[8] = {"wpa_cli", "-p", "/run/wpa_supplicant", "-i", wifi_if, (char *)a1, NULL, NULL};
+    char *full[10];
+    int k = 0;
+    for (int i = 0; i < 6; i++) full[k++] = argv[i];
+    if (a2) full[k++] = (char *)a2;
+    if (a3) full[k++] = (char *)a3;
+    if (a4) full[k++] = (char *)a4;
+    full[k] = NULL;
+    static char tmp[256];
+    if (!out) { out = tmp; max = sizeof tmp; }
+    return run(full, out, max);
+}
+/* "state|ssid|ip" */
+const char *byr4_wifi_status(char *b, int max) {
+    if (!byr4_wifi_if()) { snprintf(b, max, "none||"); return b; }
+    static char s[2048];
+    if (wpa("status", NULL, NULL, NULL, s, sizeof s)) { snprintf(b, max, "off||"); return b; }
+    char state[40] = "", ssid[80] = "", ip[32] = "";
+    for (char *p = s; p && *p; p = strchr(p, '\n') ? strchr(p, '\n') + 1 : NULL) {
+        if (!strncmp(p, "wpa_state=", 10)) sscanf(p + 10, "%39[^\n]", state);
+        if (!strncmp(p, "ssid=", 5)) sscanf(p + 5, "%79[^\n]", ssid);
+        if (!strncmp(p, "ip_address=", 11)) sscanf(p + 11, "%31[^\n]", ip);
+    }
+    snprintf(b, max, "%s|%s|%s", state, ssid, ip);
+    return b;
+}
+/* the networks around: lines "ssid\tsignal 0-100\tsecure 0/1" */
+int byr4_wifi_scan(char *out, int max) {
+    out[0] = 0;
+    if (!byr4_wifi_if()) return 0;
+    wpa("scan", NULL, NULL, NULL, NULL, 0);
+    plat_sleep(3000);
+    static char r[16384];
+    if (wpa("scan_results", NULL, NULL, NULL, r, sizeof r)) return 0;
+    int n = 0, len = 0;
+    char *line = strchr(r, '\n');            /* skip the header */
+    while (line && *++line) {
+        char *e = strchr(line, '\n');
+        if (e) *e = 0;
+        char bssid[24], flags[200] = "", ssid[100] = "";
+        int freq, lvl;
+        if (sscanf(line, "%23s\t%d\t%d\t%199s\t%99[^\n]", bssid, &freq, &lvl, flags, ssid) >= 4 && ssid[0]) {
+            int dup = 0;   /* one line per network name (the strongest is first) */
+            for (char *q = out; (q = strstr(q, ssid)); q++) if ((q == out || q[-1] == '\n') && q[strlen(ssid)] == '\t') dup = 1;
+            int pct = lvl > 0 ? lvl : (lvl + 100) * 2;
+            if (pct > 100) pct = 100;
+            if (pct < 0) pct = 0;
+            int sec = strstr(flags, "WPA") || strstr(flags, "WEP") || strstr(flags, "SAE");
+            if (!dup && len + (int)strlen(ssid) + 12 < max) { len += snprintf(out + len, max - len, "%s\t%d\t%d\n", ssid, pct, sec); n++; }
+        }
+        line = e;
+    }
+    return n;
+}
+/* connect (and remember it); DHCP starts in the background */
+const char *byr4_wifi_connect(const char *ssid, const char *pass) {
+    if (!byr4_wifi_if()) return "no Wi-Fi card";
+    char id[16] = "", q[200];
+    if (wpa("add_network", NULL, NULL, NULL, id, sizeof id)) return "Wi-Fi is not running";
+    id[strcspn(id, "\r\n")] = 0;
+    snprintf(q, sizeof q, "\"%s\"", ssid);
+    if (wpa("set_network", id, "ssid", q, NULL, 0)) return "bad network name";
+    if (pass && *pass) {
+        if (strlen(pass) < 8) return "the password is too short (8 characters at least)";
+        snprintf(q, sizeof q, "\"%s\"", pass);
+        if (wpa("set_network", id, "psk", q, NULL, 0)) return "bad password";
+    } else wpa("set_network", id, "key_mgmt", "NONE", NULL, 0);
+    wpa("enable_network", id, NULL, NULL, NULL, 0);
+    wpa("select_network", id, NULL, NULL, NULL, 0);
+    wpa("save_config", NULL, NULL, NULL, NULL, 0);
+    /* wait for it, then ask for an address */
+    char st[160];
+    for (int i = 0; i < 30; i++) {
+        byr4_wifi_status(st, sizeof st);
+        if (!strncmp(st, "COMPLETED", 9)) break;
+        plat_sleep(500);
+    }
+    if (strncmp(st, "COMPLETED", 9)) return "it did not connect (is the password right?)";
+    char cmd[200];
+    snprintf(cmd, sizeof cmd, "(udhcpc -i %s -n -q -t 6 -s /usr/share/udhcpc/default.script >/dev/null 2>&1 &)", wifi_if);
+    if (system(cmd)) {}
     return "ok";
 }

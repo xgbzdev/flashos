@@ -272,6 +272,7 @@ function topWindow() {
 }
 function focusWin(w) {
     if (!w) return;
+    if (w.minimized) { var sp = dockSpot(w.id); flyBox(sp[0], sp[1], 48, 16, w._x, w._y, w.ow * w._xscale / 100, w.oh * w._yscale / 100); }
     var old = curApp;
     curApp = w;
     w._visible = true;
@@ -283,7 +284,29 @@ function focusWin(w) {
     if (f == null || f.indexOf("w_" + w.id) < 0) Selection.setFocus(w.focusField ? w.focusField : null);
     updateTasks();
 }
+// Windows 98: a grey title bar flies between the window and the dock
+function dockSpot(id) {
+    var apps = dockApps();
+    for (var i = 0; i < apps.length && i < DOCK_MAX - 1; i++) if (apps[i] == id) return [4 + i * 48, H - DOCK_H + 4];
+    return [4, H - DOCK_H + 4];
+}
+var flyN = 0;
+function flyBox(x0, y0, w0, h0, x1, y1, w1, h1) {
+    flyN++;
+    var f = menuLayer.createEmptyMovieClip("fly" + flyN, 80 + flyN % 10);
+    var k = 0, N = 8;
+    f.onEnterFrame = function () {
+        k++;
+        var t = k / N;
+        var x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t, ww = w0 + (w1 - w0) * t, hh = h0 + (h1 - h0) * t;
+        this.clear();
+        box(this, x, y, ww, Math.max(6, Math.min(22, hh)), 0x808080, 0xC0C0C0, 2, 0);   // the grey title bar
+        box(this, x, y, ww, hh, -1, 0x606060, 1, 0);                                    // and the outline
+        if (k >= N) { this.onEnterFrame = null; this.removeMovieClip(); }
+    };
+}
 function minimizeWin(w) {
+    if (w._visible) { var sp = dockSpot(w.id); flyBox(w._x, w._y, w.ow * w._xscale / 100, w.oh * w._yscale / 100, sp[0], sp[1], 48, 16); }
     w._visible = false;
     w.minimized = true;
     var f = Selection.getFocus();
@@ -402,8 +425,7 @@ function setWallpaper(name) {
     // ByroTT 4.0: one wallpaper, pyramids-planet (black in Safe Mode)
     name = DEFAULT_WALL;
     var b = SAFE ? null : wallBitmap(name);
-    if (!b && !SAFE) { b = wallBitmap("wall_sand.jpg"); name = "wall_sand.jpg"; }
-    if (!b) { wallClip.clear(); box(wallClip, 0, 0, W, H, 0x000000, 0, 0, 0); return; }
+    if (!b) { wallClip.clear(); box(wallClip, 0, 0, W, H, SAFE ? 0x000000 : 0xD8BC8C, 0, 0, 0); return; }
     cfg.wallpaper = DEFAULT_WALL;
     wallClip.attachBitmap(b, 1, "auto", true);
     var bm = wallClip.getInstanceAtDepth(1);
@@ -424,7 +446,8 @@ var APPDEF = {files: ["File Manager", "files"], web: ["Internet", "earth"], term
               notepad: ["Notepad", "notepad"], paint: ["Paint", "paint"], music: ["Music Player", "music"],
               settings: ["Settings", "settings"], store: ["More Apps", "store"], ball: ["Ball Game", "ball"],
               bin: ["Recycle Bin", "bin"], snake: ["Snake", "snake"], mines: ["Minesweeper", "mines"],
-              solitaire: ["Solitaire", "solitaire"], viewer: ["Viewer", "img"], taskman: ["Task Manager", "term"]};
+              solitaire: ["Solitaire", "solitaire"], viewer: ["Viewer", "img"], taskman: ["Task Manager", "term"],
+              wifi: ["Wi-Fi", "earth"]};
 var BUILTIN = ["files", "web", "term", "notepad", "paint", "music", "ball", "store", "settings", "bin"];
 var STORE_GAMES = ["snake", "mines", "solitaire"];
 // the apps on this computer: the built-in ones and the games from the Store
@@ -519,12 +542,12 @@ function buildIcons() {
         ic.sh = label(ic, "sh", 3, 1, 73, 150, 22, lb, 16, INK, false, "center");
         ic.t = label(ic, "t", 4, 0, 72, 150, 22, lb, 16, WHITE, false, "center");
         ic.d = d;
-        ic.onRollOver = function () { this.hl._alpha = 25; };
-        ic.onRollOut = function () { this.hl._alpha = 0; };
+        ic.onRollOver = function () { this.hl._alpha = this.sel ? 55 : 25; };
+        ic.onRollOut = function () { this.hl._alpha = this.sel ? 45 : 0; };
         ic.onPress = function () { this.sx = this._x; this.sy = this._y; this.swapDepths(200); this.startDrag(false, 0, TOP_H, W - 150, H - DOCK_H - 96); };
         ic.onRelease = ic.onReleaseOutside = function () {
             this.stopDrag();
-            this.hl._alpha = 0;
+            this.hl._alpha = this.sel ? 45 : 0;
             var d2 = this.d;
             if (Math.abs(this._x - this.sx) < 5 && Math.abs(this._y - this.sy) < 5) {     // a click: open it
                 this._x = this.sx; this._y = this.sy;
@@ -574,6 +597,7 @@ function paintTaskbar() {
     var nb = taskbar.createEmptyMovieClip("netic", 7);
     nb._x = W - 176; nb._y = 8;
     tileClip(nb, "i", 1, 0, 0, tileBmp(SAFE ? "nowifi" : "wifi"));
+    nb.onRelease = function () { openWifi(); };
     updateTasks();
     paintDock();
 }
@@ -603,7 +627,7 @@ function updateTasks() {
 }
 // a menu that drops from the bar: rows [text, shortcut, function] or null (a line)
 var barOpen = null;
-function dropMenu(x, rows, owner) {
+function dropMenu(x, rows, owner, y0) {
     closeMenu();
     menuOpen = true;
     var c = menuLayer.createEmptyMovieClip("catcher", 1);
@@ -621,7 +645,7 @@ function dropMenu(x, rows, owner) {
     mw = snap16(Math.max(mw, 160)); mh = snap16(mh + 16);
     if (x + mw > W) x = W - mw;
     var p = menuLayer.createEmptyMovieClip("panel", 2);
-    p._x = x; p._y = TOP_H - 4;
+    p._x = x; p._y = y0 == undefined ? TOP_H - 4 : Math.min(y0, H - mh - 4);
     tileClip(p, "bg", 1, 0, 0, tileBox("win.", mw, mh));
     var y = 14, sep = p.createEmptyMovieClip("sep", 5);
     for (var k = 0; k < rows.length; k++) {
@@ -1007,6 +1031,162 @@ function openVolume() {
         paintTaskbar();
         place();
     };
+}
+
+
+// ---------------------------------------------------------------- Wi-Fi
+function wifiLine() {
+    if (!FlashOS.wifiStatus) return "not available";
+    var st = FlashOS.wifiStatus();
+    if (!st.card) return "no Wi-Fi card";
+    if (st.state == "COMPLETED") return "connected to " + st.ssid;
+    return "not connected";
+}
+var wifiNets = [];
+function openWifi() {
+    var w = makeWindow("wifi", "Wi-Fi", 560, 420, false, null);
+    if (!w) return;
+    wifiDraw(true);
+}
+function wifiDraw(scan) {
+    var w = wins["wifi"];
+    if (!w) return;
+    var c = w.body.createEmptyMovieClip("page", 50);
+    if (SAFE) { label(c, "s", 1, 0, 0, 560, 22, "No network in Safe Mode.", 16, INK, false); return; }
+    var st = FlashOS.wifiStatus ? FlashOS.wifiStatus() : {card: false};
+    if (!st.card) {
+        label(c, "s", 1, 0, 0, 560, 80, "No Wi-Fi card was found.\nA wired network works by itself.", 16, INK, false);
+        return;
+    }
+    label(c, "s", 1, 0, 0, 560, 22, st.state == "COMPLETED" ? "Connected to " + st.ssid + (st.ip != "" ? "  (" + st.ip + ")" : "") : "Not connected", 16, INK, false);
+    if (scan) {
+        label(c, "w", 2, 0, 40, 560, 22, "Looking for networks...", 16, GREY, false);
+        setTimeout(function () { wifiNets = FlashOS.wifiScan(); wifiDraw(false); }, 100);
+        return;
+    }
+    for (var i = 0; i < wifiNets.length && i < 8; i++) {
+        var r = c.createEmptyMovieClip("n" + i, 10 + i);
+        r._y = 36 + i * 40;
+        r.hl = r.createEmptyMovieClip("hl", 1);
+        box(r.hl, 0, 0, 560, 38, C3, 0, 0, 0);
+        r.hl._alpha = 0;
+        var on = st.state == "COMPLETED" && st.ssid == wifiNets[i].ssid;
+        label(r, "t", 2, 10, 9, 360, 22, (on ? "* " : "") + wifiNets[i].ssid, 16, INK, false);
+        var bars = Math.ceil(wifiNets[i].signal / 25);
+        var sg = r.createEmptyMovieClip("sg", 3);
+        for (var k = 0; k < 4; k++) box(sg, 460 + k * 8, 28 - k * 5, 5, 4 + k * 5, k < bars ? INK : 0xB0B0B0, 0, 0, 0);
+        label(r, "lk", 4, 500, 9, 60, 22, wifiNets[i].secure ? "lock" : "open", 16, GREY, false);
+        r.net = wifiNets[i];
+        r.onRollOver = function () { this.hl._alpha = 100; };
+        r.onRollOut = function () { this.hl._alpha = 0; };
+        r.onRelease = function () { wifiJoin(this.net); };
+    }
+    if (wifiNets.length == 0) label(c, "none", 9, 0, 60, 560, 22, "No networks found.", 16, GREY, false);
+    button(c, "sc", 30, 0, 372, 160, 40, "Scan again", function () { wifiDraw(true); }, 1, 16);
+}
+function wifiJoin(net) {
+    function go(pass) {
+        message("Wi-Fi", "Connecting to " + net.ssid + "...");
+        setTimeout(function () {
+            var r = FlashOS.wifiConnect(net.ssid, pass);
+            closeDialog();
+            message("Wi-Fi", r == "ok" ? "Connected to " + net.ssid + "." : "Not connected: " + r + ".");
+            netOk = false;
+            wifiDraw(false);
+            paintTaskbar();
+        }, 200);
+    }
+    if (!net.secure) { go(""); return; }
+    askPassword("Wi-Fi", "Password for " + net.ssid + ":", function (p) { go(p); });
+}
+
+
+// ---------------------------------------------------------------- the desktop: selection square, right click
+// drag on the empty desktop: a dotted square selects the icons inside it
+var band = null, bandX = 0, bandY = 0;
+function deskSelect(x0, y0, x1, y1) {
+    for (var k = 0; k < 64; k++) {
+        var ic = deskIcons["i" + k];
+        if (!ic) continue;
+        var inside = ic._x + 150 > x0 && ic._x < x1 && ic._y + 100 > y0 && ic._y < y1;
+        ic.sel = inside;
+        ic.hl._alpha = inside ? 45 : 0;
+    }
+}
+function bandDraw() {
+    var x0 = Math.min(bandX, _root._xmouse), y0 = Math.min(bandY, _root._ymouse);
+    var x1 = Math.max(bandX, _root._xmouse), y1 = Math.max(bandY, Math.min(_root._ymouse, H - DOCK_H));
+    band.clear();
+    band.beginFill(0x3A6EA5, 20);
+    band.moveTo(x0, y0); band.lineTo(x1, y0); band.lineTo(x1, y1); band.lineTo(x0, y1); band.lineTo(x0, y0);
+    band.endFill();
+    // a dotted line, like Windows 98
+    band.lineStyle(1, INK, 100);
+    for (var x = x0; x < x1; x += 4) { band.moveTo(x, y0); band.lineTo(Math.min(x + 2, x1), y0); band.moveTo(x, y1); band.lineTo(Math.min(x + 2, x1), y1); }
+    for (var y = y0; y < y1; y += 4) { band.moveTo(x0, y); band.lineTo(x0, Math.min(y + 2, y1)); band.moveTo(x1, y); band.lineTo(x1, Math.min(y + 2, y1)); }
+    band.lineStyle();
+    deskSelect(x0, y0, x1, y1);
+}
+function deskEvents() {
+    var hit = deskIcons.createEmptyMovieClip("bandhit", 0);       // below the icons, over the wallpaper
+    box(hit, 0, TOP_H, W, H - TOP_H, 0xFFFFFF, 0, 0, 0);
+    hit._alpha = 0;
+    hit.useHandCursor = false;
+    hit.onPress = function () {
+        if (menuOpen) { closeMenu(); return; }
+        bandX = _root._xmouse; bandY = _root._ymouse;
+        band = deskIcons.createEmptyMovieClip("band", 400);
+        deskSelect(-1, -1, -1, -1);
+        this.onEnterFrame = function () { bandDraw(); };
+    };
+    hit.onRelease = hit.onReleaseOutside = function () {
+        delete this.onEnterFrame;
+        if (band) { band.removeMovieClip(); band = null; }
+    };
+}
+function overWindow(mx, my) {
+    for (var i = 0; i < winOrder.length; i++) {
+        var w = winOrder[i], ws = w._xscale / 100;
+        if (w._visible && mx >= w._x - 8 && mx < w._x + (w.ow + 8) * ws && my >= w._y - 8 && my < w._y + (w.oh + 8) * ws) return true;
+    }
+    return false;
+}
+// right click on the desktop: Refresh and the rest
+var rightWas = false;
+setInterval(function () {
+    if (!FlashOS.mouseButtons) return;
+    var r = (FlashOS.mouseButtons() & 2) != 0;
+    if (r && !rightWas) {
+        var mx = _root._xmouse, my = _root._ymouse;
+        if (my > TOP_H && my < H - DOCK_H && !overWindow(mx, my) && !dialogLayer.panel && !saverOn) {
+            closeMenu();
+            dropMenu(mx, [
+                ["Refresh", "F5", function () { deskRefresh(); }],
+                null,
+                ["New Folder", "", function () { newFolder(); }],
+                ["New File", "", function () { newFile(); }],
+                null,
+                ["Arrange Icons", "", function () { deskArrange(); }],
+                ["Show Desktop", "", winOrder.length ? function () { for (var i = 0; i < winOrder.length; i++) minimizeWin(winOrder[i]); } : null],
+                null,
+                ["Settings...", "", function () { launch("settings"); }],
+                ["About " + OSNAME, "", function () { aboutBox(); }]], null, my);
+        }
+    }
+    rightWas = r;
+}, 40);
+function deskRefresh() {
+    deskLoad();
+    buildIcons();
+    setWallpaper(DEFAULT_WALL);
+    paintTaskbar();
+    if (wins["files"]) filesReload();
+}
+// the icons in columns from the top left
+function deskArrange() {
+    for (var i = 0; i < desk.length; i++) { desk[i].x = 10 + Math.floor(i / 6) * 150; desk[i].y = TOP_H + 16 + (i % 6) * 112; }
+    deskSave();
+    buildIcons();
 }
 
 // ---------------------------------------------------------------- Task Manager
@@ -2022,6 +2202,9 @@ function setRow(c, name, depth, y, kind, text, onClick) {
 }
 function nextOf(list, v) { for (var i = 0; i < list.length; i++) if (list[i] == v) return list[(i + 1) % list.length]; return list[0]; }
 var SAVERS = ["0", "1", "2", "5", "10"];
+var KBD = ["us", "uk", "it", "de", "fr", "es"];
+var KBD_NAMES = {us: "English (US)", uk: "English (UK)", it: "Italiano", de: "Deutsch", fr: "Francais", es: "Espanol"};
+function kbdNow() { var k = FlashOS.keyboard ? FlashOS.keyboard() : cfg.keyboard; return KBD_NAMES[k] ? k : "us"; }
 function settingsPage(pg) {
     var w = wins["settings"];
     if (!w) return;
@@ -2032,6 +2215,14 @@ function settingsPage(pg) {
         ["svr", "wall", "Screensaver\n(" + (cfg.saver == "0" ? "Off" : "after " + cfg.saver + " minute" + (cfg.saver == "1" ? "" : "s")) + ")", function () { cfg.saver = nextOf(SAVERS, cfg.saver); saveCfg(); settingsPage(""); }],
         ["dck", "store", "Dock\n(" + dockApps().length + " apps: click to add or remove)", function () { dockEdit(); }],
         ["pw", "admin", "Admin Password\n(" + (cfg.pass == "" ? "Off" : "On") + ")", function () { setPassword(); }],
+        ["kbd", "term", "Keyboard Layout\n(" + KBD_NAMES[kbdNow()] + ": click to change)", function () {
+            var k = nextOf(KBD, kbdNow());
+            cfg.keyboard = k;
+            if (FlashOS.setKeyboard) FlashOS.setKeyboard(k);
+            saveCfg();
+            settingsPage("");
+        }],
+        ["wifi", "earth", "Wi-Fi\n(" + wifiLine() + ")", function () { openWifi(); }],
         ["abt", "about", "About " + OSNAME + "\nLinux + the FlashOS player.\n(c) Byrott/FlashOS", null]];
     for (var i = 0; i < rows.length; i++) {
         r = setRow(c, rows[i][0], i + 1, y, rows[i][1], rows[i][2], rows[i][3]);
@@ -3437,6 +3628,7 @@ keyL.onKeyDown = function () {
     if (saverOn) { saverOff(); return; }
     if (loginOn) { loginKey(code); return; }
     if (Key.isDown(17) && code == 84) { launch("term"); return; }   // Ctrl+T
+    if (code == 116 && f == null) { deskRefresh(); return; }       // F5
     if (Key.isDown(17) && code == 87 && curApp) { closeWindow(curApp); return; }   // Ctrl+W
     if (Key.isDown(17) && code == 83) {                                             // Ctrl+S
         if (isFront("notepad")) { noteSave(false); return; }
@@ -3479,6 +3671,7 @@ function startDesktop() {
     setWallpaper(cfg.wallpaper);
     deskLoad();
     buildIcons();
+    deskEvents();
     paintTaskbar();
     buildClock();
     applyVolume();

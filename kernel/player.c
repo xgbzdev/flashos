@@ -34,12 +34,14 @@ const char *swf_window_title;
 int swf_locked;    /* ByroTT itself: F12 and Ctrl+Q do not close it */
 /* ByroTT 1.0 windows, like its Scratch mock-up: on black, a thin bar in
  * the theme colour with the title and a close box, then a white body */
-#define WIN_X 52
-#define WIN_Y 40
-#define WIN_W 920
+/* the window follows the screen size (1024x768: 52, 40, 920 wide; Safe
+ * Mode's 800x600 gets a smaller one) */
+#define WIN_X (scr_w * 52 / 1024)
+#define WIN_Y (scr_h * 40 / 768)
+#define WIN_W (scr_w - 2 * WIN_X)
 #define WIN_BAR 30
 #define WIN_BODY_Y (WIN_Y + WIN_BAR + 2)
-#define WIN_BODY_H (736 - WIN_BODY_Y)
+#define WIN_BODY_H (scr_h * 736 / 768 - WIN_BODY_Y)
 #define WIN_XB_X (WIN_X + WIN_W - 30)
 #define WIN_XB_Y (WIN_Y + 4)
 static void win_text(int x, int y, const char *s, u32 col) {

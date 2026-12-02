@@ -12,6 +12,14 @@ int byr4_installed_disk(void);       /* the data disk is mounted on /data */
 int byr4_safe_mode(void);
 int byr4_cli_mode(void);
 int byr4_alt_tab(void);
+int byr4_set_layout(const char *code);   /* us uk it de fr es */
+const char *byr4_layout(void);
+void byr4_load_layout(void);
+void byr4_save_layout(void);
+const char *byr4_wifi_if(void);
+const char *byr4_wifi_status(char *b, int max);   /* "state|ssid|ip" */
+int byr4_wifi_scan(char *out, int max);           /* "ssid\tsignal\tsecure\n"... */
+const char *byr4_wifi_connect(const char *ssid, const char *pass);
 void byr4_text_console(int on);
 int byr4_screenshot(const char *path);
 void byr4_unmount_data(void);

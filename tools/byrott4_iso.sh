@@ -51,7 +51,10 @@ for p in drivers/ata drivers/scsi drivers/cdrom drivers/block/virtio_blk.ko.zst 
          drivers/parport drivers/char/lp.ko.zst drivers/usb/class \
          fs/isofs fs/ext4 fs/jbd2 fs/mbcache.ko.zst fs/fat fs/nls lib/crc16.ko.zst lib/libcrc32c.ko.zst \
          crypto drivers/i2c drivers/platform/x86/wmi.ko.zst drivers/acpi drivers/leds drivers/firmware \
-         net/core drivers/net/ethernet/qualcomm lib; do
+         net/core drivers/net/ethernet/qualcomm lib \
+         net/wireless net/mac80211 net/rfkill drivers/net/wireless/intel/iwlwifi drivers/net/wireless/ath \
+         drivers/net/wireless/realtek drivers/net/wireless/ralink drivers/net/wireless/mediatek \
+         drivers/net/wireless/broadcom/brcm80211 drivers/bcma drivers/ssb drivers/mmc; do
     [ -e "$KM/$p" ] || continue
     mkdir -p "$MD/kernel/$(dirname "$p")"
     cp -a "$KM/$p" "$MD/kernel/$(dirname "$p")/"
@@ -76,11 +79,31 @@ copy_prog() {
         cp -L "$l" "$ROOT$l"
     done
 }
-for p in /usr/sbin/grub-install /usr/bin/grub-mkimage /usr/sbin/grub-bios-setup /usr/sbin/grub-probe \
+for p in /usr/sbin/wpa_supplicant /usr/sbin/wpa_cli /usr/sbin/grub-install /usr/bin/grub-mkimage /usr/sbin/grub-bios-setup /usr/sbin/grub-probe \
          /usr/bin/grub-editenv /sbin/mke2fs /sbin/e2fsck /sbin/blkid; do
     [ -e "$p" ] && copy_prog "$p" || echo "missing $p"
 done
 ln -sf mke2fs "$ROOT/sbin/mkfs.ext4"
+# Wi-Fi firmware (the newest file of each Intel card, and the common others)
+( cd "$KC" && ls linux-firmware_*.deb >/dev/null 2>&1 || apt-get download linux-firmware )
+mkdir -p "$W/fw" "$ROOT/lib/firmware"
+dpkg-deb --fsys-tarfile "$KC"/linux-firmware_*.deb | tar -x -C "$W/fw" --wildcards \
+    './lib/firmware/iwlwifi-*' './lib/firmware/ath9k_htc/*' './lib/firmware/ath10k/*' './lib/firmware/ath11k/*' \
+    './lib/firmware/rtlwifi/*' './lib/firmware/rtw88/*' './lib/firmware/rtw89/*' './lib/firmware/mediatek/mt76*' \
+    './lib/firmware/mediatek/WIFI_*' './lib/firmware/rt2870*' './lib/firmware/rt73*' './lib/firmware/brcm/brcmfmac43*' \
+    './lib/firmware/regulatory.db*' 2>/dev/null || true
+F=$W/fw/lib/firmware
+if [ -d "$F" ]; then
+    ( cd "$F" && for pre in $(ls iwlwifi-* 2>/dev/null | sed -E 's/-[0-9]+\.ucode.*$//' | sort -u); do
+          ls ${pre}-*.ucode* 2>/dev/null | sort -V | tail -1; done; ls iwlwifi-*.pnvm* 2>/dev/null ) > "$W/iwl.txt" || true
+    for f in $(cat "$W/iwl.txt"); do cp -a "$F/$f" "$ROOT/lib/firmware/"; done
+    for d in ath9k_htc ath10k ath11k rtlwifi rtw88 rtw89 mediatek brcm; do [ -d "$F/$d" ] && cp -a "$F/$d" "$ROOT/lib/firmware/"; done
+    cp -a "$F"/rt2870* "$F"/rt73* "$F"/regulatory.db* "$ROOT/lib/firmware/" 2>/dev/null || true
+    # ath11k is big: keep it only for the common cards
+    rm -rf "$ROOT/lib/firmware/ath11k/IPQ"* "$ROOT/lib/firmware/ath11k/QCN"* 2>/dev/null || true
+fi
+du -sh "$ROOT/lib/firmware" || true
+
 mkdir -p "$ROOT/usr/lib/grub"
 cp -a /usr/lib/grub/i386-pc "$ROOT/usr/lib/grub/"
 mkdir -p "$ROOT/usr/share/grub" && cp -a /usr/share/grub/* "$ROOT/usr/share/grub/" 2>/dev/null || true
@@ -163,6 +186,18 @@ else
     log "[SKIP] ByroTT is not installed"
 fi
 
+# Wi-Fi: wpa_supplicant for the first Wi-Fi card, with the saved networks
+WCONF=/run/byrott/wpa.conf
+[ -d /data ] && [ -f /data/byrott4.installed ] && WCONF=/data/wifi.conf
+WIF=""
+for i in /sys/class/net/*; do [ -d "$i/wireless" ] && { WIF=${i##*/}; break; }; done
+if [ $SAFE = 0 ] && [ -n "$WIF" ]; then
+    [ -f $WCONF ] || printf 'ctrl_interface=/run/wpa_supplicant\nupdate_config=1\n' > $WCONF
+    mkdir -p /run/wpa_supplicant
+    ip link set "$WIF" up
+    wpa_supplicant -B -i "$WIF" -c $WCONF -P /run/wpa.pid >/dev/null 2>&1 && log "[ OK ] Wi-Fi: $WIF" || log "[FAIL] Wi-Fi: $WIF"
+fi
+
 # the network (not in Safe Mode): DHCP in the background
 if [ $SAFE = 0 ]; then
     touch /run/byrott/dhcp.busy
@@ -170,8 +205,10 @@ if [ $SAFE = 0 ]; then
         for i in /sys/class/net/*; do n=${i##*/}; [ "$n" = lo ] || ip link set "$n" up; done
         ip link set lo up
         sleep 1
+        [ -n "$WIF" ] && sleep 5            # let Wi-Fi join a saved network
         for i in /sys/class/net/*; do
             n=${i##*/}; [ "$n" = lo ] && continue
+            [ -d "$i/wireless" ] && ! grep -q 1 "$i/carrier" 2>/dev/null && continue
             udhcpc -i "$n" -n -q -t 4 -T 2 -s /usr/share/udhcpc/default.script >/dev/null 2>&1 && break
         done
         [ -s /run/byrott/ip ] || log "[FAIL] Network: no address (DHCP)"

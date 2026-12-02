@@ -133,16 +133,69 @@ void plat_rtc(int *h, int *m, int *s, int *day, int *mon, int *year) {
 /* ================================================================ input */
 /* Linux key codes 1..88 are the PC's scancode set 1, so the keyboard code
  * of the PC version (plat_pc.c) is used as it is. */
-static const char key_lo[0x3A] = {
+#define NK 0x57
+static const char us_lo[NK] = {
     0, 27, '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', '\b', '\t',
     'q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p', '[', ']', '\n', 0, 'a', 's',
     'd', 'f', 'g', 'h', 'j', 'k', 'l', ';', '\'', '`', 0, '\\', 'z', 'x', 'c', 'v',
-    'b', 'n', 'm', ',', '.', '/', 0, '*', 0, ' '};
-static const char key_hi[0x3A] = {
+    'b', 'n', 'm', ',', '.', '/', 0, '*', 0, ' ', [0x56] = '\\'};
+static const char us_hi[NK] = {
     0, 27, '!', '@', '#', '$', '%', '^', '&', '*', '(', ')', '_', '+', '\b', '\t',
     'Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P', '{', '}', '\n', 0, 'A', 'S',
     'D', 'F', 'G', 'H', 'J', 'K', 'L', ':', '"', '~', 0, '|', 'Z', 'X', 'C', 'V',
-    'B', 'N', 'M', '<', '>', '?', 0, '*', 0, ' '};
+    'B', 'N', 'M', '<', '>', '?', 0, '*', 0, ' ', [0x56] = '|'};
+/* keyboard layouts: what differs from US. Latin-1 characters (the text
+ * engine is 8-bit). sc, normal, Shift, AltGr, Shift+AltGr */
+typedef struct { u8 sc, lo, hi, ag, ags; } kov;
+static const kov L_UK[] = {{0x03, '2', '"', 0, 0}, {0x04, '3', 0xA3, 0, 0}, {0x28, '\'', '@', 0, 0}, {0x2B, '#', '~', 0, 0},
+    {0x29, '`', 0xAC, '|', 0}, {0x56, '\\', '|', 0, 0}, {0}};
+static const kov L_IT[] = {{0x29, '\\', '|', 0, 0}, {0x03, '2', '"', 0, 0}, {0x04, '3', 0xA3, 0, 0}, {0x07, '6', '&', 0, 0},
+    {0x08, '7', '/', 0, 0}, {0x09, '8', '(', 0, 0}, {0x0A, '9', ')', 0, 0}, {0x0B, '0', '=', 0, 0},
+    {0x0C, '\'', '?', '`', 0}, {0x0D, 0xEC, '^', '~', 0}, {0x1A, 0xE8, 0xE9, '[', '{'}, {0x1B, '+', '*', ']', '}'},
+    {0x27, 0xF2, 0xE7, '@', 0}, {0x28, 0xE0, 0xB0, '#', 0}, {0x2B, 0xF9, 0xA7, 0, 0},
+    {0x33, ',', ';', 0, 0}, {0x34, '.', ':', 0, 0}, {0x35, '-', '_', 0, 0}, {0x56, '<', '>', 0, 0}, {0}};
+static const kov L_DE[] = {{0x15, 'z', 'Z', 0, 0}, {0x2C, 'y', 'Y', 0, 0}, {0x29, '^', 0xB0, 0, 0},
+    {0x03, '2', '"', 0xB2, 0}, {0x04, '3', 0xA7, 0xB3, 0}, {0x07, '6', '&', 0, 0}, {0x08, '7', '/', '{', 0},
+    {0x09, '8', '(', '[', 0}, {0x0A, '9', ')', ']', 0}, {0x0B, '0', '=', '}', 0}, {0x0C, 0xDF, '?', '\\', 0},
+    {0x0D, 0xB4, '`', 0, 0}, {0x10, 'q', 'Q', '@', 0}, {0x1A, 0xFC, 0xDC, 0, 0}, {0x1B, '+', '*', '~', 0},
+    {0x27, 0xF6, 0xD6, 0, 0}, {0x28, 0xE4, 0xC4, 0, 0}, {0x2B, '#', '\'', 0, 0},
+    {0x33, ',', ';', 0, 0}, {0x34, '.', ':', 0, 0}, {0x35, '-', '_', 0, 0}, {0x56, '<', '>', '|', 0}, {0}};
+static const kov L_FR[] = {{0x29, 0xB2, 0, 0, 0}, {0x02, '&', '1', 0, 0}, {0x03, 0xE9, '2', '~', 0}, {0x04, '"', '3', '#', 0},
+    {0x05, '\'', '4', '{', 0}, {0x06, '(', '5', '[', 0}, {0x07, '-', '6', '|', 0}, {0x08, 0xE8, '7', '`', 0},
+    {0x09, '_', '8', '\\', 0}, {0x0A, 0xE7, '9', '^', 0}, {0x0B, 0xE0, '0', '@', 0}, {0x0C, ')', 0xB0, ']', 0},
+    {0x0D, '=', '+', '}', 0}, {0x10, 'a', 'A', 0, 0}, {0x11, 'z', 'Z', 0, 0}, {0x1A, '^', 0xA8, 0, 0},
+    {0x1B, '$', 0xA3, 0xA4, 0}, {0x1E, 'q', 'Q', 0, 0}, {0x27, 'm', 'M', 0, 0}, {0x28, 0xF9, '%', 0, 0},
+    {0x2B, '*', 0xB5, 0, 0}, {0x2C, 'w', 'W', 0, 0}, {0x32, ',', '?', 0, 0}, {0x33, ';', '.', 0, 0},
+    {0x34, ':', '/', 0, 0}, {0x35, '!', 0xA7, 0, 0}, {0x56, '<', '>', 0, 0}, {0}};
+static const kov L_ES[] = {{0x29, 0xBA, 0xAA, '\\', 0}, {0x02, '1', '!', '|', 0}, {0x03, '2', '"', '@', 0},
+    {0x04, '3', 0xB7, '#', 0}, {0x07, '6', '&', 0xAC, 0}, {0x08, '7', '/', 0, 0}, {0x09, '8', '(', 0, 0},
+    {0x0A, '9', ')', 0, 0}, {0x0B, '0', '=', 0, 0}, {0x0C, '\'', '?', 0, 0}, {0x0D, 0xA1, 0xBF, 0, 0},
+    {0x1A, '`', '^', '[', 0}, {0x1B, '+', '*', ']', 0}, {0x27, 0xF1, 0xD1, 0, 0}, {0x28, 0xB4, 0xA8, '{', 0},
+    {0x2B, 0xE7, 0xC7, '}', 0}, {0x33, ',', ';', 0, 0}, {0x34, '.', ':', 0, 0}, {0x35, '-', '_', 0, 0},
+    {0x56, '<', '>', 0, 0}, {0}};
+static const struct { const char *code; const kov *ov; } layouts[] = {
+    {"us", NULL}, {"uk", L_UK}, {"it", L_IT}, {"de", L_DE}, {"fr", L_FR}, {"es", L_ES}, {NULL, NULL}};
+static u8 key_lo[NK], key_hi[NK], key_ag[NK], key_ags[NK];
+static char cur_layout[4] = "us";
+int byr4_set_layout(const char *code) {
+    for (int i = 0; layouts[i].code; i++) {
+        if (kstricmp(layouts[i].code, code)) continue;
+        memcpy(key_lo, us_lo, NK);
+        memcpy(key_hi, us_hi, NK);
+        memset(key_ag, 0, NK);
+        memset(key_ags, 0, NK);
+        for (const kov *o = layouts[i].ov; o && o->sc; o++) {
+            key_lo[o->sc] = o->lo;
+            key_hi[o->sc] = o->hi;
+            key_ag[o->sc] = o->ag;
+            key_ags[o->sc] = o->ags;
+        }
+        snprintf(cur_layout, sizeof cur_layout, "%s", layouts[i].code);
+        return 1;
+    }
+    return 0;
+}
+const char *byr4_layout(void) { return cur_layout; }
 static const u8 flash_code[0x59] = {
     0, 27, 49, 50, 51, 52, 53, 54, 55, 56, 57, 48, 189, 187, 8, 9,
     81, 87, 69, 82, 84, 89, 85, 73, 79, 80, 219, 221, 13, 17, 65, 83,
@@ -151,7 +204,7 @@ static const u8 flash_code[0x59] = {
     117, 118, 119, 120, 121, 144, 145, 103, 104, 105, 109, 100, 101, 102, 107, 97,
     98, 99, 96, 110, 0, 0, 0, 122, 123};
 
-static int k_shift, k_ctrl, k_caps, k_alt;
+static int k_shift, k_ctrl, k_caps, k_alt, k_altgr;
 static u8 kstate[256];
 #define QN 128
 static int cq[QN], cq_h, cq_t;
@@ -188,7 +241,7 @@ static void key_event(int lk, int down) {   /* lk: Linux key code; down 0/1/2(re
     case KEY_INSERT: fc = 45; break;
     case KEY_DELETE: fc = 46; break;
     case KEY_RIGHTCTRL: fc = 17; k_ctrl = !rel; break;
-    case KEY_RIGHTALT: fc = 18; k_alt = !rel; break;
+    case KEY_RIGHTALT: fc = 18; k_altgr = !rel; break;
     case KEY_KPENTER: fc = 13; if (!rel) push_char('\n'); break;
     case KEY_KPSLASH: fc = 111; if (!rel) push_char('/'); push_ev(fc, !rel, '/'); return;
     }
@@ -206,19 +259,22 @@ static void key_event(int lk, int down) {   /* lk: Linux key code; down 0/1/2(re
         return;
     }
     fc = flash_code[sc];
-    char c = 0;
-    if (sc < 0x3A) {
-        c = k_shift ? key_hi[sc] : key_lo[sc];
+    u8 c = 0;
+    if (sc < 0x3A || sc == 0x56) {
+        if (!key_lo[1]) byr4_set_layout("us");
+        c = (u8)(k_shift ? key_hi[sc] : key_lo[sc]);
+        if (k_altgr && key_ag[sc]) c = k_shift && key_ags[sc] ? key_ags[sc] : key_ag[sc];
         int letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+        if (letter) fc = c & ~0x20;          /* AZERTY / QWERTZ: the key's own letter */
         if (letter && k_caps) c ^= 0x20;
         if (letter && k_ctrl && !rel) { push_char(c & 0x1F); push_ev(fc, 1, c); return; }
     }
     if (c == '\n') c = 13;
-    push_ev(fc, !rel, (u8)c);
+    push_ev(fc, !rel, c);
     if (rel) return;
     if (sc == 0x58) push_char(KEY_F12);
     else if (c == 13) push_char('\n');
-    else if (c) push_char((u8)c);
+    else if (c) push_char(c);
 }
 int byr4_alt_tab(void) { plat_poll(); int n = alt_tab; alt_tab = 0; return n; }
 

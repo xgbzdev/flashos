@@ -10,8 +10,6 @@ Writes into OUTDIR:
   tileset.txt  where each piece is: "name col row w h" (in 8 px tiles)
   icon_earth.png / icon_earth_s.png   the Internet app (64 / 32 px)
   boot_logo.png                       the logo of the boot screen
-  wall_sand.jpg                       the wallpaper when pyramids-planet is
-                                      not in the build (it is private)
 Copyright (c) 2026 FlashOS. All rights reserved.
 """
 import math
@@ -177,26 +175,6 @@ def main():
     big = Image.open(os.path.join(ART, "logo_big.png")).convert("RGBA").resize((200, 200), Image.LANCZOS)
     big.save(os.path.join(out, "boot_logo.png"))
 
-    # ---- fallback wallpaper: sand dunes and pyramids under a pale sky
-    W, H = 1024, 768
-    im = Image.new("RGB", (W, H))
-    d = ImageDraw.Draw(im)
-    for y in range(H):
-        t = y / H
-        if y < 420:
-            c = (int(236 - 40 * t), int(206 - 50 * t), int(160 - 70 * t))
-        else:
-            c = (int(214 - 60 * t), int(170 - 60 * t), int(112 - 50 * t))
-        d.line([(0, y), (W, y)], fill=c)
-    d.ellipse((640, 70, 900, 330), fill=(245, 228, 196))
-    for px, base, hgt in [(260, 520, 260), (520, 540, 200), (760, 535, 150)]:
-        d.polygon([(px - hgt, base), (px, base - hgt), (px + hgt, base)], fill=(190, 140, 80))
-        d.polygon([(px, base - hgt), (px + hgt, base), (px + hgt * 0.35, base)], fill=(150, 105, 60))
-    for k in range(6):
-        y0 = 540 + k * 40
-        d.chord((-200 + k * 90, y0 - 60, 900 + k * 120, y0 + 140), 180, 360, fill=(int(205 - k * 10), int(160 - k * 9), int(100 - k * 7)))
-    im = im.filter(ImageFilter.GaussianBlur(1.2))
-    im.save(os.path.join(out, "wall_sand.jpg"), quality=88)
     print("tiles:", len(at.blocks), "pieces ->", out)
 
 

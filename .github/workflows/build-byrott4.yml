@@ -26,7 +26,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y -o dir::cache::archives=$HOME/apt-cache nasm gcc-multilib libssl-dev python3-pil python3-numpy python3-fonttools \
             busybox-static grub-pc-bin grub-efi-amd64-bin grub-common xorriso mtools zstd kmod e2fsprogs cpio \
-            ca-certificates qemu-system-x86 dosfstools ffmpeg
+            ca-certificates qemu-system-x86 dosfstools ffmpeg wpasupplicant
           sudo chmod 666 /dev/kvm || true
 
       - name: Start-up sound (the classic Ubuntu login sound, ubuntu-sounds)

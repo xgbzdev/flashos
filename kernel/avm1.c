@@ -3331,11 +3331,64 @@ static val nf_bMuted(ctx *c, val th, val *a, int n) { (void)c; (void)th; (void)a
 static val nf_bSetMuted(ctx *c, val th, val *a, int n) { (void)c; (void)th; audio_set_muted(to_bool(ARG(0))); return vundef(); }
 #ifdef LINUXOS
 /* ByroTT 4.0 (Linux edition) */
+#include <stdlib.h>
+#include <string.h>
 #include "byr4.h"
 void byr_next(const char *name, const char *arg);
 int cli_export_swf(const char *prog, const char *name);
 static val nf_4Next(ctx *c, val th, val *a, int n) { (void)c; (void)th; byr_next(as_tostring(ARG(0)), n > 1 ? as_tostring(a[1]) : ""); return vundef(); }
 static val nf_4Safe(ctx *c, val th, val *a, int n) { (void)c; (void)th; (void)a; (void)n; return vbool(byr4_safe_mode()); }
+/* setKeyboard("it"): the keyboard layout (us uk it de fr es); keyboard() */
+static val nf_4SetKbd(ctx *c, val th, val *a, int n) { (void)c; (void)th; return vbool(byr4_set_layout(as_tostring(ARG(0)))); }
+static val nf_4Kbd(ctx *c, val th, val *a, int n) { (void)c; (void)th; (void)a; (void)n; return vstr(astrdup(byr4_layout())); }
+/* wifiStatus() -> {card, state, ssid, ip}; wifiScan() -> [{ssid, signal, secure}];
+ * wifiConnect(ssid, password) -> "ok" or why not */
+static val nf_4WStatus(ctx *c, val th, val *a, int n) {
+    (void)c; (void)th; (void)a; (void)n;
+    char b[200];
+    byr4_wifi_status(b, sizeof b);
+    obj *o = new_obj(obj_proto);
+    if (!o) return vobj(NULL);
+    char *p1 = strchr(b, '|'), *p2 = p1 ? strchr(p1 + 1, '|') : NULL;
+    if (p1) *p1 = 0;
+    if (p2) *p2 = 0;
+    set_own(o, "card", vbool(strcmp(b, "none") != 0));
+    set_own(o, "state", vstr(astrdup(b)));
+    set_own(o, "ssid", vstr(astrdup(p1 ? p1 + 1 : "")));
+    set_own(o, "ip", vstr(astrdup(p2 ? p2 + 1 : "")));
+    return vobj(o);
+}
+static val nf_4WScan(ctx *c, val th, val *a, int n) {
+    (void)c; (void)th; (void)a; (void)n;
+    static char b[8192];
+    byr4_wifi_scan(b, sizeof b);
+    obj *arr = new_array();
+    if (!arr) return vobj(NULL);
+    int k = 0;
+    for (char *l = b; *l;) {
+        char *e = strchr(l, '\n');
+        if (e) *e = 0;
+        char *t1 = strchr(l, '\t'), *t2 = t1 ? strchr(t1 + 1, '\t') : NULL;
+        if (t1 && t2) {
+            *t1 = 0; *t2 = 0;
+            obj *o = new_obj(obj_proto);
+            if (!o) break;
+            set_own(o, "ssid", vstr(astrdup(l)));
+            set_own(o, "signal", vnum(atoi(t1 + 1)));
+            set_own(o, "secure", vbool(atoi(t2 + 1)));
+            arr_set(arr, k++, vobj(o));
+        }
+        if (!e) break;
+        l = e + 1;
+    }
+    return vobj(arr);
+}
+static val nf_4WConnect(ctx *c, val th, val *a, int n) {
+    (void)c; (void)th;
+    return vstr(astrdup(byr4_wifi_connect(as_tostring(ARG(0)), n > 1 ? as_tostring(a[1]) : "")));
+}
+/* mouseButtons(): 1 left, 2 right, 4 middle (Flash has no right button) */
+static val nf_4MouseB(ctx *c, val th, val *a, int n) { (void)c; (void)th; (void)a; (void)n; int x, y, b; plat_mouse(&x, &y, &b); return vnum(b); }
 static val nf_4AltTab(ctx *c, val th, val *a, int n) { (void)c; (void)th; (void)a; (void)n; return vnum(byr4_alt_tab()); }
 /* beep(frequency, ms): a square-wave note */
 static s16 *beep_pcm;
@@ -3434,6 +3487,12 @@ static void byrott_api(obj *f) {
     def_native(f, "next", nf_4Next);
     def_native(f, "safeMode", nf_4Safe);
     def_native(f, "altTab", nf_4AltTab);
+    def_native(f, "setKeyboard", nf_4SetKbd);
+    def_native(f, "mouseButtons", nf_4MouseB);
+    def_native(f, "wifiStatus", nf_4WStatus);
+    def_native(f, "wifiScan", nf_4WScan);
+    def_native(f, "wifiConnect", nf_4WConnect);
+    def_native(f, "keyboard", nf_4Kbd);
     def_native(f, "apps", nf_4Apps);
     def_native(f, "exportProgram", nf_4Export);
     def_native(f, "beep", nf_4Beep);

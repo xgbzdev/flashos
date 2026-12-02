@@ -43,7 +43,7 @@ var page = null, next = null, back = null, footL, footR;
 function newPage() {
     if (page) page.removeMovieClip();
     page = _root.createEmptyMovieClip("page", 10);
-    next = null; back = null; tiles = [];
+    next = null; back = null; tiles = []; kbdRows = []; netRows = [];
     footR = label(page, "fr", 90, PX + 40, PY + PH - 50, PW - 60, 40, "", 32, INK, "right");
     footL = label(page, "fl", 91, PX + 20, PY + 14, 400, 24, "", 16, 0x30474A, "left");
     return page;
@@ -69,11 +69,130 @@ function welcome() {
          "Press T to try ByroTT without installing it (your files stay in memory).");
     footR.text = "Press Space to Go Next";
     footL.text = "T = Try ByroTT";
-    next = drives;
+    next = keyboardPage;
     back = null;
 }
 
-// 2. which drive
+// 2. the keyboard layout (saved in byrott.cfg; Settings can change it)
+var KBD = [["us", "English (US)"], ["uk", "English (UK)"], ["it", "Italiano"], ["de", "Deutsch"], ["fr", "Francais"], ["es", "Espanol"]];
+var kbdSel = 0, kbdRows = [];
+function saveKeyboard(code) {
+    if (FlashOS.setKeyboard) FlashOS.setKeyboard(code);
+    var s = FlashOS.read("byrott.cfg"), out = "";
+    if (s != null) {
+        var l = s.split("\n");
+        for (var i = 0; i < l.length; i++) if (l[i] != "" && l[i].indexOf("keyboard=") != 0) out += l[i] + "\n";
+    }
+    FlashOS.write("byrott.cfg", out + "keyboard=" + code + "\n");
+}
+function keyboardPage() {
+    var p = newPage();
+    heading(p, "Choose Your Keyboard");
+    var cur = FlashOS.keyboard ? FlashOS.keyboard() : "us";
+    kbdRows = [];
+    for (var i = 0; i < KBD.length; i++) {
+        if (KBD[i][0] == cur) kbdSel = i;
+        var r = p.createEmptyMovieClip("k" + i, 20 + i);
+        r._x = PX + 50; r._y = PY + 120 + i * 48;
+        r.fr = r.createEmptyMovieClip("fr", 1);
+        label(r, "t", 2, 16, 8, 500, 36, KBD[i][1], 32, INK);
+        r.idx = i;
+        r.onRelease = function () { kbdSel = this.idx; paintKbd(); };
+        kbdRows.push(r);
+    }
+    paintKbd();
+    body(p, PY + 420, "Try it here:");
+    p.createTextField("try", 40, PX + 160, PY + 416, 400, 28);
+    p.tryF = p["try"];
+    p.tryF.embedFonts = true; p.tryF.type = "input"; p.tryF.border = true; p.tryF.background = true;
+    p.tryF.backgroundColor = WHITE; p.tryF.borderColor = INK;
+    p.tryF.setNewTextFormat(fmt(16, INK));
+    footR.text = "Press Space to Go Next";
+    footL.text = "Up/Down = Layout   Esc = Back";
+    next = function () { saveKeyboard(KBD[kbdSel][0]); wifiPage(); };
+    back = welcome;
+}
+function paintKbd() {
+    for (var i = 0; i < kbdRows.length; i++) {
+        var r = kbdRows[i];
+        r.fr.clear();
+        box(r.fr, 0, 0, 560, 44, i == kbdSel ? 0x000000 : 0xFFFFFF);
+        r.t.textColor = i == kbdSel ? WHITE : INK;
+    }
+    if (FlashOS.setKeyboard) FlashOS.setKeyboard(KBD[kbdSel][0]);
+}
+
+// 3. Wi-Fi (skip it with a cable, or no Wi-Fi card)
+var nets = [], netSel = 0, netRows = [], passF = null, typing = false;
+function wifiPage() {
+    var p = newPage();
+    heading(p, "Connect to Wi-Fi");
+    typing = false; passF = null;
+    footR.text = "Press Space to Go Next";
+    footL.text = "Esc = Back";
+    next = drives;
+    back = keyboardPage;
+    var st = FlashOS.wifiStatus ? FlashOS.wifiStatus() : {card: false};
+    if (!st.card) { body(p, PY + 150, "No Wi-Fi card was found.\n\nWith a network cable ByroTT connects by itself."); return; }
+    body(p, PY + 120, "Looking for networks...");
+    setTimeout(function () { nets = FlashOS.wifiScan(); wifiList(); }, 100);
+}
+function wifiList() {
+    var p = newPage();
+    heading(p, "Connect to Wi-Fi");
+    var st = FlashOS.wifiStatus();
+    body(p, PY + 100, st.state == "COMPLETED" ? "Connected to " + st.ssid + "." : "Pick a network and press Enter (or Space to skip).");
+    netRows = [];
+    for (var i = 0; i < nets.length && i < 7; i++) {
+        var r = p.createEmptyMovieClip("n" + i, 20 + i);
+        r._x = PX + 50; r._y = PY + 140 + i * 40;
+        r.fr = r.createEmptyMovieClip("fr", 1);
+        label(r, "t", 2, 12, 9, 520, 22, nets[i].ssid + (nets[i].secure ? "   (password)" : "   (open)") + "   " + nets[i].signal + "%", 16, INK);
+        r.idx = i;
+        r.onRelease = function () { netSel = this.idx; paintNets(); joinNet(); };
+        netRows.push(r);
+    }
+    if (nets.length == 0) body(p, PY + 150, "No Wi-Fi networks found.");
+    netSel = 0;
+    paintNets();
+    footR.text = "Press Space to Go Next";
+    footL.text = "Up/Down = Network   Enter = Connect   Esc = Back";
+    next = drives;
+    back = keyboardPage;
+}
+function paintNets() {
+    for (var i = 0; i < netRows.length; i++) {
+        netRows[i].fr.clear();
+        box(netRows[i].fr, 0, 0, 600, 36, i == netSel ? 0x000000 : 0xFFFFFF);
+        netRows[i].t.textColor = i == netSel ? WHITE : INK;
+    }
+}
+function joinNet() {
+    if (!nets.length) return;
+    var n = nets[netSel];
+    if (!n.secure) { connectNet(""); return; }
+    label(page, "pl", 60, PX + 50, PY + 440, 200, 22, "Password:", 16, INK);
+    page.createTextField("pw", 61, PX + 160, PY + 436, 400, 28);
+    passF = page.pw;
+    passF.embedFonts = true; passF.type = "input"; passF.border = true; passF.background = true;
+    passF.backgroundColor = WHITE; passF.borderColor = INK; passF.password = true;
+    passF.setNewTextFormat(fmt(16, INK));
+    passF.text = "";
+    Selection.setFocus(passF);
+    typing = true;
+    footL.text = "Type the password, then Enter";
+}
+function connectNet(pass) {
+    typing = false;
+    body(page, PY + 480, "Connecting...");
+    setTimeout(function () {
+        var r = FlashOS.wifiConnect(nets[netSel].ssid, pass);
+        wifiList();
+        body(page, PY + 440, r == "ok" ? "Connected. Press Space to go on." : "Not connected: " + r + ".");
+    }, 150);
+}
+
+// 4. which drive
 var disks = [], sel = -1, tiles = [];
 function gbText(mb) {
     var gb = Math.floor(mb / 1024 * 100) / 100, s = "" + gb, k = s.indexOf(".");
@@ -111,7 +230,7 @@ function drives() {
     footR.text = "Press Space to Go Next";
     footL.text = "Esc = Back   Arrows = Drive";
     next = function () { if (sel >= 0) ready(); };
-    back = welcome;
+    back = wifiPage;
 }
 function paintTiles() { for (var i = 0; i < tiles.length; i++) tiles[i].paint(); }
 function moveSel(d) {
@@ -178,6 +297,18 @@ function failed(msg) {
 var keys = {};
 keys.onKeyDown = function () {
     var c = Key.getCode();
+    if (typing) {                       /* the Wi-Fi password field */
+        if (c == 13) connectNet(passF.text);
+        else if (c == 27) { typing = false; wifiList(); }
+        return;
+    }
+    if (page && page.tryF && Selection.getFocus() != null && c != 27 && c != 38 && c != 40) return;   /* "try it here" */
+    if (kbdRows.length && page.k0) { if (c == 38 && kbdSel > 0) { kbdSel--; paintKbd(); return; } if (c == 40 && kbdSel < KBD.length - 1) { kbdSel++; paintKbd(); return; } }
+    if (netRows.length && page.n0) {
+        if (c == 38 && netSel > 0) { netSel--; paintNets(); return; }
+        if (c == 40 && netSel < netRows.length - 1) { netSel++; paintNets(); return; }
+        if (c == 13) { joinNet(); return; }
+    }
     if (c == 32 && next) next();
     else if (c == 27 && back) back();
     else if (c == 84 && !installing) FlashOS.next("logon.byr", "try");

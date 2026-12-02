@@ -168,6 +168,7 @@ static const char *HELP[] = {
     "  play FILE.swf   run APP.byr    make APP.byr     apps",
     "  disks           check          log              net",
     "  reset ui        verbose on|off help             restart   shutdown",
+    "  keyboard us|uk|it|de|fr|es      wifi (list)     wifi NAME PASSWORD",
     "Programming (shows on screen, saved into your program):",
     "  color C              fill the screen with a colour",
     "  text X Y \"MSG\" C     show text",
@@ -627,6 +628,11 @@ static void handle(char *line) {
     } else if (!kstricmp(c, "verbose")) {
         verbose = n > 1 && !kstricmp(w[1], "on");
         outf("  verbose messages %s\n", verbose ? "on" : "off");
+    } else if (!kstricmp(c, "keyboard")) {
+        if (n < 2) { outf("  keyboard layout: %s (us uk it de fr es)\n", byr4_layout()); return; }
+        if (!byr4_set_layout(w[1])) { out("  layouts: us uk it de fr es\n"); return; }
+        byr4_save_layout();
+        outf("  keyboard layout: %s\n", byr4_layout());
     } else if (!kstricmp(c, "restart")) { if (ask_yes("  Restart now? (y/n) ")) plat_reboot(); }
     else if (!kstricmp(c, "shutdown")) { if (ask_yes("  Turn off the computer? (y/n) ")) plat_poweroff(); }
     else if (!kstricmp(c, "new")) { prog[0] = 0; out("  new program started\n"); }
@@ -658,6 +664,7 @@ static void handle(char *line) {
 }
 
 void cli_main(void) {
+    byr4_load_layout();
     cols = scr_w / 8;
     rows = scr_h / 16;
     grid = calloc((size_t)cols * rows, 1);

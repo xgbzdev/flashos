@@ -43,13 +43,12 @@ function tbutton(parent, name, depth, x, y, w, text, onClick) {
 // the wallpaper (black in Safe Mode)
 var wall = _root.createEmptyMovieClip("wall", 1);
 var wb = SAFE ? null : FlashOS.loadBitmap("pyramids-planet.jpg");
-if (!wb && !SAFE) wb = FlashOS.loadBitmap("wall_sand.jpg");
 if (wb) {
     wall.attachBitmap(wb, 1, "auto", true);
     var sc = Math.max(W / wb.width, H / wb.height);
     wall._xscale = wall._yscale = sc * 100;
     wall._x = (W - wb.width * sc) / 2; wall._y = (H - wb.height * sc) / 2;
-} else box(wall, 0, 0, W, H, 0x000000);
+} else box(wall, 0, 0, W, H, SAFE ? 0x000000 : 0xD8BC8C);
 
 // the panel
 var PW = 464, PH = cfg.upass == "" ? 352 : 400;

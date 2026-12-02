@@ -168,7 +168,7 @@ $(B4)/flashfs.bin: tools/mkfs.py $(B4)/logon.byr $(B4)/launcher.byr $(B4)/setup.
 	cp build/apps/FlashNotepad.swf $(B4)/store_flashnotepad.swf
 	cp build/apps/BallGame.swf $(B4)/ballgame.swf
 	$(PY) tools/mkfs.py $@ $(B4)/logon.byr $(B4)/launcher.byr $(B4)/setup.byr $(B4)/cliprog.swf $(B4)/tileset.png \
-		$(B4)/tileset.txt $(B4)/boot_logo.png $(B4)/wall_sand.jpg $(B4)/icon_earth.png $(B4)/icon_earth_s.png \
+		$(B4)/tileset.txt $(B4)/boot_logo.png $(B4)/icon_earth.png $(B4)/icon_earth_s.png \
 		$(B4)/store_maze.swf $(B4)/store_flashnotepad.swf $(B4)/ballgame.swf $(B4ART)
 # private/wallpapers/pyramids-planet.jpg stays out of the public build: a
 # local build adds it as extra.bin (see tools/byrott4_private.py)
